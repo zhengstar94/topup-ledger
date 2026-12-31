@@ -1,0 +1,1199 @@
+openapi: 3.0.3
+info:
+  title: topup-ledger API
+  version: 0.5.0
+  description: |
+    HTTP API of the ledger application (fictional channel, synthetic data only).
+
+    - Amounts are integers in the minor unit of one fixed currency (default USD).
+    - All timestamps are UTC, ISO-8601.
+    - `X-Client-Id` only separates demo callers from each other. It is **not** authentication or
+      authorisation. Paths under `/api/ops` are operator actions and are equally unauthenticated.
+    - Top-up, reversal and transfer creation are idempotent by `(X-Client-Id, Idempotency-Key)`:
+      same key and same request returns the stored answer (header `Idempotent-Replay: true`);
+      same key with a different request is `422 IDEMPOTENCY_KEY_REUSED`; same key while the first
+      request is still being processed is `409 REQUEST_IN_PROGRESS`. Keys do not expire.
+    - `X-Operator-Id` on the case endpoints only tells demo operators apart to demonstrate
+      separation of duties (maker and checker). It is **not** authentication or authorisation, and
+      this is not an operations system that could be put into service as it is.
+    - Events are delivered at least once and the consumer is idempotent. No end-to-end
+      exactly-once delivery is claimed.
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: wallets
+  - name: topups
+  - name: reversals
+  - name: transfers
+  - name: channel
+    description: Called by the (simulated) channel, not by clients.
+  - name: ops-outbox
+  - name: ops-reconciliation
+  - name: ops-cases
+    description: Maker-checker handling of reconciliation differences. Never changes the ledger or a judgment.
+  - name: ops-metrics
+    description: Read-only backlog and unresolved-case figures.
+  - name: ops-trace
+  - name: console
+    description: Read-only lists for the demonstration page at /console.html. GET only; no payloads, tokens or credentials.
+paths:
+  /api/wallets:
+    post:
+      tags: [wallets]
+      summary: Create a wallet
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+      responses:
+        '201':
+          description: Wallet created with balance 0
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Wallet' }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/wallets/{walletId}:
+    get:
+      tags: [wallets]
+      summary: Get a wallet and its available balance
+      description: A PENDING top-up is not part of the balance.
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/WalletId'
+      responses:
+        '200':
+          description: The wallet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Wallet' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/wallets/{walletId}/entries:
+    get:
+      tags: [wallets]
+      summary: List the ledger entries of a wallet, oldest first
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/WalletId'
+      responses:
+        '200':
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Entry' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/wallets/{walletId}/activity:
+    get:
+      tags: [wallets]
+      summary: Wallet activity feed built by the event consumer
+      description: >
+        A read model fed by Kafka events, de-duplicated by event ID and ordered by the event's own
+        sequence. It may lag behind the ledger.
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/WalletId'
+      responses:
+        '200':
+          description: Activity lines
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Activity' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/topups:
+    post:
+      tags: [topups]
+      summary: Start a top-up
+      description: >
+        Persists a PENDING order with a unique merchantReference (the business ID), commits, then
+        places the order at the channel over HTTP. A timeout leaves the order PENDING and marked
+        for inquiry; it is not a failure.
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [walletId, amount, channel]
+              properties:
+                walletId: { type: integer, format: int64 }
+                amount: { type: integer, format: int64, minimum: 1 }
+                channel: { type: string, example: SIMPAY }
+      responses:
+        '201':
+          description: Order created (PENDING)
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Topup' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/topups/{topupId}:
+    get:
+      tags: [topups]
+      summary: Get a top-up
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - name: topupId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: The top-up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Topup' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/topups/{topupId}/reversals:
+    post:
+      tags: [reversals]
+      summary: Fully reverse a SUCCEEDED top-up
+      description: >
+        Internal correction, not a channel refund. One reversal per top-up. If the wallet balance
+        is too low the reversal is created as PENDING_INSUFFICIENT_FUNDS with no entries.
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: topupId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '201':
+          description: Reversal created (SUCCEEDED or PENDING_INSUFFICIENT_FUNDS)
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reversal' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/reversals/{reversalId}:
+    get:
+      tags: [reversals]
+      summary: Get a reversal
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/ReversalId'
+      responses:
+        '200':
+          description: The reversal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reversal' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/ops/reversals/{reversalId}/retry:
+    post:
+      tags: [reversals]
+      summary: Operator retry of a reversal waiting for funds
+      description: Idempotent. Re-checks the balance under lock; reverses once if it is enough.
+      parameters:
+        - $ref: '#/components/parameters/ReversalId'
+      responses:
+        '200':
+          description: The reversal after the retry
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reversal' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/transfers:
+    post:
+      tags: [transfers]
+      summary: Transfer between two wallets
+      description: Both wallets are locked in ascending account ID order; all or nothing.
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fromWalletId, toWalletId, amount]
+              properties:
+                fromWalletId: { type: integer, format: int64 }
+                toWalletId: { type: integer, format: int64 }
+                amount: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '201':
+          description: Transfer done
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transfer' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/transfers/{transferId}:
+    get:
+      tags: [transfers]
+      summary: Get a transfer
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - name: transferId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: The transfer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transfer' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/channel-callbacks/topups:
+    post:
+      tags: [channel]
+      summary: Channel confirmation of a top-up
+      description: Demo environment only; does not verify channel identity or request signatures.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel, merchantReference, status, amount, completedAt]
+              properties:
+                channel: { type: string }
+                merchantReference: { type: string }
+                status: { type: string, enum: [SUCCEEDED, FAILED] }
+                amount: { type: integer, format: int64 }
+                channelTxnId: { type: string, nullable: true }
+                completedAt: { type: string, format: date-time }
+      responses:
+        '200':
+          description: How the confirmation was handled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+                    enum: [APPLIED_SUCCEEDED, APPLIED_FAILED, DUPLICATE_NOOP, CONFLICT_RECORDED]
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/ops/outbox:
+    get:
+      tags: [ops-outbox]
+      summary: List outbox events, newest first (at most 200)
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/OutboxStatus' }
+          description: Use NEEDS_MANUAL_REPLAY for the events waiting for an operator.
+        - name: businessId
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/OutboxEvent' }
+  /api/ops/outbox/{eventId}/replay:
+    post:
+      tags: [ops-outbox]
+      summary: Replay an event that ran out of automatic attempts
+      description: Only NEEDS_MANUAL_REPLAY events. The event keeps its event ID.
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The event, back in PENDING
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OutboxEvent' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/batches:
+    post:
+      tags: [ops-reconciliation]
+      summary: Import the channel's settlement file for a day
+      description: >
+        Downloads the file and the ready marker from the channel, validates the manifest and judges
+        every (channel, merchantReference). A file that was already imported returns its batch
+        with 200. A file failing the manifest check is stored as a REJECTED batch without judgments.
+        A different valid file for the same day supersedes the previous batch.
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel, settlementDay]
+              properties:
+                channel: { type: string }
+                settlementDay: { type: string, format: date }
+      responses:
+        '200':
+          description: This file was imported before; nothing was created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportResult' }
+        '201':
+          description: New batch (ACTIVE or REJECTED)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportResult' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [ops-reconciliation]
+      summary: List batches, newest first (at most 200)
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - name: channel
+          in: query
+          schema: { type: string }
+        - name: settlementDay
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Batches
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Batch' }
+  /api/ops/reconciliation/batches/{batchId}:
+    get:
+      tags: [ops-reconciliation]
+      summary: Get a batch
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/BatchId'
+      responses:
+        '200':
+          description: The batch
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Batch' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/batches/{batchId}/judgments:
+    get:
+      tags: [ops-reconciliation]
+      summary: List the judgments (differences) of a batch
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/BatchId'
+        - name: type
+          in: query
+          schema: { $ref: '#/components/schemas/JudgmentType' }
+      responses:
+        '200':
+          description: Judgments
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Judgment' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/batches/{batchId}/rejudge:
+    post:
+      tags: [ops-reconciliation]
+      summary: Rejudge a batch against the current facts
+      description: >
+        Reviews only TIMING_PENDING, CHANNEL_SUCCESS_INTERNAL_NOT_POSTED and STALE_PENDING
+        judgments; each real change adds one history row. Also adds a primary judgment for every
+        internal order that the batch's settlement day owns by the current facts and that has no
+        judgment in the batch yet (an order moved here from another day by a late confirmation).
+        Never creates a batch. Superseded and rejected batches are refused.
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/BatchId'
+      responses:
+        '200':
+          description: What was reviewed and what changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RejudgeResult' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/judgments/{judgmentId}:
+    get:
+      tags: [ops-reconciliation]
+      summary: One judgment with its history and the original file lines
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/JudgmentId'
+      responses:
+        '200':
+          description: Judgment detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JudgmentDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/judgments/{judgmentId}/tracking:
+    put:
+      tags: [ops-reconciliation]
+      summary: Set the tracking status and note of a judgment
+      description: >
+        Legacy judgment tracking marker only. Does not change the judgment, the ledger or the case status. Refused
+        with 409 CASE_IN_MANUAL_HANDLING once the difference's case has been claimed.
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/JudgmentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [OPEN, CLOSED] }
+                note: { type: string, nullable: true }
+      responses:
+        '200':
+          description: The judgment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Judgment' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/cases:
+    get:
+      tags: [ops-cases]
+      summary: List cases (newest first, at most 500)
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/CaseStatus' }
+        - name: judgmentType
+          in: query
+          schema: { $ref: '#/components/schemas/JudgmentType' }
+        - name: batchId
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: merchantReference
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Cases
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Case' }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/cases/{caseId}:
+    get:
+      tags: [ops-cases]
+      summary: One case with its complete append-only history
+      parameters:
+        - $ref: '#/components/parameters/CaseId'
+      responses:
+        '200':
+          description: Case and history
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaseDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/cases/{caseId}/claim:
+    post:
+      tags: [ops-cases]
+      summary: Claim an OPEN case (OPEN -> CLAIMED)
+      parameters:
+        - $ref: '#/components/parameters/OperatorId'
+        - $ref: '#/components/parameters/CaseId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaseVersionRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Case' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/cases/{caseId}/notes:
+    post:
+      tags: [ops-cases]
+      summary: Add an investigation note (CLAIMED / INVESTIGATING / REOPENED -> INVESTIGATING)
+      parameters:
+        - $ref: '#/components/parameters/OperatorId'
+        - $ref: '#/components/parameters/CaseId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion, note]
+              properties:
+                expectedVersion: { type: integer, format: int64 }
+                note: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { $ref: '#/components/responses/Case' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/cases/{caseId}/proposals:
+    post:
+      tags: [ops-cases]
+      summary: Propose a resolution as maker (CLAIMED / INVESTIGATING / REOPENED -> PENDING_APPROVAL)
+      description: >
+        The caller becomes the maker of the pending proposal, and the proposal is tied to the current
+        judgment version. 409 PROPOSAL_ALREADY_PENDING while a proposal is waiting (it has to be
+        rejected first); 409 TIMING_PENDING_NOT_CLOSABLE while the judgment is TIMING_PENDING.
+      parameters:
+        - $ref: '#/components/parameters/OperatorId'
+        - $ref: '#/components/parameters/CaseId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion, classificationCode, evidenceReference, conclusion]
+              properties:
+                expectedVersion: { type: integer, format: int64 }
+                classificationCode: { type: string, pattern: '^[A-Z][A-Z0-9_]{2,63}$' }
+                evidenceReference:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+                  description: External voucher or ticket number, or the merchantReference of the posting.
+                conclusion: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { $ref: '#/components/responses/Case' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/cases/{caseId}/reject:
+    post:
+      tags: [ops-cases]
+      summary: Reject the pending proposal with a reason (PENDING_APPROVAL -> INVESTIGATING)
+      parameters:
+        - $ref: '#/components/parameters/OperatorId'
+        - $ref: '#/components/parameters/CaseId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaseReasonRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Case' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/cases/{caseId}/approve:
+    post:
+      tags: [ops-cases]
+      summary: Approve the pending proposal as checker (PENDING_APPROVAL -> RESOLVED_CLOSED)
+      description: >
+        Checked and written in one database transaction that holds the lock on the judgment row:
+        the caller is not the maker (403 SELF_APPROVAL_FORBIDDEN) and the judgment version still is
+        the one the proposal was made on (409 PROPOSAL_STALE; the proposal then has to be rejected
+        and made again). The approval history row keeps maker, checker and judgment version.
+      parameters:
+        - $ref: '#/components/parameters/OperatorId'
+        - $ref: '#/components/parameters/CaseId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaseVersionRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Case' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/ops/reconciliation/cases/{caseId}/reopen:
+    post:
+      tags: [ops-cases]
+      summary: Reopen a manually closed case with a reason (RESOLVED_CLOSED -> REOPENED)
+      parameters:
+        - $ref: '#/components/parameters/OperatorId'
+        - $ref: '#/components/parameters/CaseId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaseReasonRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Case' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/ops/metrics:
+    get:
+      tags: [ops-metrics]
+      summary: Backlog and unresolved-case figures, computed from the tables on each call
+      description: >
+        Read-only. Ages are whole seconds on the application clock. "Unsent" is every outbox event
+        that is not SENT (PENDING + CLAIMED + NEEDS_MANUAL_REPLAY). An unresolved case is a case of
+        an active batch that is neither RESOLVED_CLOSED nor SYSTEM_CLOSED.
+      responses:
+        '200':
+          description: The snapshot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Metrics' }
+  /api/ops/trace/{businessId}:
+    get:
+      tags: [ops-trace]
+      summary: Follow one business ID through the whole chain
+      description: >
+        businessId is a top-up's merchantReference, a reversal reference or a transfer reference.
+        Rows of the request, order, entry, outbox and message sections are returned with their
+        database column names. The answer also holds the reconciliation judgments of every batch
+        with their history, the cases with their full history, and a timeline of all of it in time
+        order. The stored response body and the event payload are not returned.
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - name: businessId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The chain
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trace' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/console/wallets:
+    get:
+      tags: [console]
+      summary: Every wallet with its stored balance and the balance derived from its entries
+      responses:
+        '200':
+          description: Rows with database column names
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsoleRows' }
+  /api/console/ledger-entries:
+    get:
+      tags: [console]
+      summary: Ledger entries, newest postings first (at most 200)
+      parameters:
+        - name: walletId
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Rows with database column names
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsoleRows' }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/console/wallet-activity:
+    get:
+      tags: [console]
+      summary: Wallet activity lines built by the Kafka consumer, newest first (at most 200)
+      parameters:
+        - name: walletId
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Rows with database column names
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsoleRows' }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/console/references:
+    get:
+      tags: [console]
+      summary: One line per top-up merchant_reference with order, outbox, judgment and case summaries
+      responses:
+        '200':
+          description: Rows with database column names
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsoleRows' }
+components:
+  parameters:
+    ClientId:
+      name: X-Client-Id
+      in: header
+      required: true
+      description: Demo caller separation only; not authentication.
+      schema: { type: string, minLength: 1, maxLength: 64 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    WalletId:
+      name: walletId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    ReversalId:
+      name: reversalId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    BatchId:
+      name: batchId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    JudgmentId:
+      name: judgmentId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    CaseId:
+      name: caseId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    OperatorId:
+      name: X-Operator-Id
+      in: header
+      required: true
+      description: >
+        Tells demo operators apart to demonstrate separation of duties. Not authentication or
+        authorisation.
+      schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$' }
+  headers:
+    IdempotentReplay:
+      description: '"true" when the stored answer of an earlier identical request is returned.'
+      schema: { type: string }
+  responses:
+    Error:
+      description: Error with a stable code
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Case:
+      description: The case after the action
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Case' }
+  schemas:
+    ConsoleRows:
+      type: array
+      description: Read-only rows; keys are database column names. No payload, token or credential column is selected.
+      items:
+        type: object
+        additionalProperties: true
+    CaseStatus:
+      type: string
+      enum: [OPEN, CLAIMED, INVESTIGATING, PENDING_APPROVAL, RESOLVED_CLOSED, REOPENED, SYSTEM_CLOSED]
+    CaseVersionRequest:
+      type: object
+      required: [expectedVersion]
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          description: The case version the caller last saw. Any other current version is 409 CASE_VERSION_CONFLICT.
+    CaseReasonRequest:
+      type: object
+      required: [expectedVersion, reason]
+      properties:
+        expectedVersion: { type: integer, format: int64 }
+        reason: { type: string, minLength: 1, maxLength: 2000 }
+    Case:
+      type: object
+      properties:
+        caseId: { type: integer, format: int64 }
+        judgmentId: { type: integer, format: int64 }
+        batchId: { type: integer, format: int64 }
+        channel: { type: string }
+        merchantReference: { type: string }
+        judgmentType: { $ref: '#/components/schemas/JudgmentType' }
+        judgmentVersion: { type: integer, format: int64 }
+        caseStatus: { $ref: '#/components/schemas/CaseStatus' }
+        version: { type: integer, format: int64, description: Optimistic-lock version of the case. }
+        claimedBy: { type: string, nullable: true }
+        proposal:
+          type: object
+          nullable: true
+          description: The proposal waiting for (or last sent to) a checker.
+          properties:
+            makerId: { type: string }
+            judgmentVersion: { type: integer, format: int64 }
+            classificationCode: { type: string }
+            evidenceReference: { type: string }
+            conclusion: { type: string }
+            proposedAt: { type: string, format: date-time }
+        resolution:
+          type: object
+          nullable: true
+          description: The latest approval.
+          properties:
+            makerId: { type: string }
+            checkerId: { type: string }
+            approvedJudgmentVersion: { type: integer, format: int64 }
+            classificationCode: { type: string }
+            evidenceReference: { type: string }
+            conclusion: { type: string }
+            resolvedAt: { type: string, format: date-time }
+        openedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CaseHistory:
+      type: object
+      properties:
+        historyId: { type: integer, format: int64 }
+        eventSeq: { type: integer, format: int64 }
+        action:
+          type: string
+          enum: [OPENED, CLAIMED, NOTE_ADDED, PROPOSAL_SUBMITTED, REJECTED, APPROVED, REOPENED,
+                 SYSTEM_FACT_CHANGED, SYSTEM_CLOSED, SYSTEM_REOPENED]
+        oldStatus: { type: string, description: A CaseStatus, or NONE for the first row. }
+        newStatus: { $ref: '#/components/schemas/CaseStatus' }
+        actorType: { type: string, enum: [OPERATOR, SYSTEM] }
+        actorId: { type: string }
+        reason: { type: string, nullable: true }
+        classificationCode: { type: string, nullable: true }
+        evidenceReference: { type: string, nullable: true }
+        conclusion: { type: string, nullable: true }
+        judgmentType: { $ref: '#/components/schemas/JudgmentType' }
+        judgmentVersion: { type: integer, format: int64, description: The judgment version when the row was written. }
+        caseVersion: { type: integer, format: int64, description: The case version after the action. }
+        makerId: { type: string, nullable: true }
+        checkerId: { type: string, nullable: true }
+        approvedJudgmentVersion: { type: integer, format: int64, nullable: true }
+        executedDbRole:
+          type: string
+          description: Database role of the writing session, set by a trigger from current_user.
+        occurredAt: { type: string, format: date-time }
+    CaseDetail:
+      type: object
+      properties:
+        caseView: { $ref: '#/components/schemas/Case' }
+        history:
+          type: array
+          items: { $ref: '#/components/schemas/CaseHistory' }
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          example: IDEMPOTENCY_KEY_REUSED
+        message: { type: string }
+    Wallet:
+      type: object
+      properties:
+        walletId: { type: integer, format: int64 }
+        currency: { type: string, example: USD }
+        balance: { type: integer, format: int64, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    Entry:
+      type: object
+      properties:
+        entryId: { type: integer, format: int64 }
+        transactionId: { type: integer, format: int64 }
+        transactionType: { type: string, enum: [TOPUP, REVERSAL, TRANSFER] }
+        businessId: { type: string }
+        originBusinessId: { type: string, nullable: true }
+        direction: { type: string, enum: [DEBIT, CREDIT] }
+        amount: { type: integer, format: int64 }
+        currency: { type: string }
+        createdAt: { type: string, format: date-time }
+    Activity:
+      type: object
+      properties:
+        eventId: { type: string, format: uuid }
+        eventSeq: { type: integer, format: int64 }
+        walletId: { type: integer, format: int64 }
+        eventType: { type: string, enum: [TOPUP_SUCCEEDED, TOPUP_REVERSED, TRANSFER_OUT, TRANSFER_IN] }
+        businessId: { type: string }
+        amountDelta: { type: integer, format: int64 }
+        currency: { type: string }
+        occurredAt: { type: string, format: date-time }
+        recordedAt: { type: string, format: date-time }
+    Topup:
+      type: object
+      properties:
+        topupId: { type: integer, format: int64 }
+        merchantReference: { type: string, description: The business ID. }
+        walletId: { type: integer, format: int64 }
+        channel: { type: string }
+        amount: { type: integer, format: int64 }
+        currency: { type: string }
+        status: { type: string, enum: [PENDING, SUCCEEDED, FAILED] }
+        channelTxnId: { type: string, nullable: true }
+        channelCompletedAt: { type: string, format: date-time, nullable: true, description: From the channel. }
+        confirmationReceivedAt: { type: string, format: date-time, nullable: true, description: Local receipt time. }
+        needsInquiry: { type: boolean }
+        lastSubmitResult: { type: string, nullable: true }
+        lastInquiryAt: { type: string, format: date-time, nullable: true }
+        lastInquiryResult: { type: string, nullable: true }
+        resendCount: { type: integer }
+        needsManualHandling: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    Reversal:
+      type: object
+      properties:
+        reversalId: { type: integer, format: int64 }
+        reversalReference: { type: string }
+        topupId: { type: integer, format: int64 }
+        merchantReference: { type: string, description: Business ID of the reversed top-up. }
+        walletId: { type: integer, format: int64 }
+        amount: { type: integer, format: int64 }
+        currency: { type: string }
+        status: { type: string, enum: [SUCCEEDED, PENDING_INSUFFICIENT_FUNDS] }
+        retryCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        succeededAt: { type: string, format: date-time, nullable: true }
+    Transfer:
+      type: object
+      properties:
+        transferId: { type: integer, format: int64 }
+        transferReference: { type: string }
+        fromWalletId: { type: integer, format: int64 }
+        toWalletId: { type: integer, format: int64 }
+        amount: { type: integer, format: int64 }
+        currency: { type: string }
+        status: { type: string }
+        createdAt: { type: string, format: date-time }
+    OutboxStatus:
+      type: string
+      enum: [PENDING, CLAIMED, SENT, NEEDS_MANUAL_REPLAY]
+    OutboxEvent:
+      type: object
+      properties:
+        eventId: { type: string, format: uuid }
+        eventType: { type: string }
+        businessId: { type: string }
+        walletId: { type: integer, format: int64 }
+        status: { $ref: '#/components/schemas/OutboxStatus' }
+        attempts: { type: integer }
+        replayCount: { type: integer }
+        nextAttemptAt: { type: string, format: date-time }
+        claimExpiresAt: { type: string, format: date-time, nullable: true }
+        lastError: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        sentAt: { type: string, format: date-time, nullable: true }
+    Batch:
+      type: object
+      properties:
+        batchId: { type: integer, format: int64 }
+        channel: { type: string }
+        settlementDay: { type: string, format: date }
+        fileHash: { type: string, description: SHA-256 of the file text. }
+        fileRevision: { type: string, nullable: true }
+        status: { type: string, enum: [ACTIVE, SUPERSEDED, REJECTED] }
+        rejectReason: { type: string, nullable: true }
+        manifestCount: { type: integer, format: int64, nullable: true }
+        manifestTotal: { type: integer, format: int64, nullable: true }
+        actualCount: { type: integer, format: int64, nullable: true }
+        actualTotal: { type: integer, format: int64, nullable: true }
+        supersedesBatchId: { type: integer, format: int64, nullable: true }
+        supersededByBatchId: { type: integer, format: int64, nullable: true }
+        importedAt: { type: string, format: date-time }
+        lastJudgedAt: { type: string, format: date-time, nullable: true }
+    ImportResult:
+      type: object
+      properties:
+        batch: { $ref: '#/components/schemas/Batch' }
+        duplicateImport: { type: boolean }
+        judgmentCount: { type: integer, format: int64 }
+    JudgmentType:
+      type: string
+      enum:
+        - MATCHED
+        - TIMING_PENDING
+        - DUPLICATE
+        - INTERNAL_ORDER_MISSING
+        - TXN_ID_MISMATCH
+        - AMOUNT_MISMATCH
+        - CHANNEL_SUCCESS_INTERNAL_NOT_POSTED
+        - STATUS_CONFLICT
+        - CHANNEL_RECORD_MISSING
+        - STALE_PENDING
+        - NO_LONGER_APPLICABLE
+    Direction:
+      type: string
+      enum: [CHANNEL_ONLY, INTERNAL_ONLY, BOTH]
+    Notes:
+      type: array
+      items:
+        type: string
+        enum: [INTERNALLY_REVERSED, CHANNEL_CONFLICT_ON_RECORD, INTERNAL_STATUS_FAILED]
+    Judgment:
+      type: object
+      properties:
+        judgmentId: { type: integer, format: int64 }
+        batchId: { type: integer, format: int64 }
+        channel: { type: string }
+        merchantReference: { type: string }
+        judgmentType: { $ref: '#/components/schemas/JudgmentType' }
+        direction: { $ref: '#/components/schemas/Direction' }
+        notes: { $ref: '#/components/schemas/Notes' }
+        detail:
+          type: object
+          additionalProperties: true
+          description: The facts the judgment was based on (file amounts, internal status, cutoff state).
+        trackingStatus: { type: string, enum: [OPEN, CLOSED] }
+        trackingNote: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        judgmentVersion: { type: integer, format: int64, description: 1 at import, +1 on every real change. }
+        caseId: { type: integer, format: int64, nullable: true, description: Null for a judgment MATCHED at import. }
+        caseStatus:
+          allOf: [{ $ref: '#/components/schemas/CaseStatus' }]
+          nullable: true
+        caseVersion: { type: integer, format: int64, nullable: true }
+    JudgmentHistory:
+      type: object
+      properties:
+        historyId: { type: integer, format: int64 }
+        oldType:
+          type: string
+          description: A JudgmentType, or NONE for the row written when a rejudge added the judgment.
+        newType: { $ref: '#/components/schemas/JudgmentType' }
+        oldDirection:
+          type: string
+          description: A Direction, or NONE for the row written when a rejudge added the judgment.
+        newDirection: { $ref: '#/components/schemas/Direction' }
+        oldNotes: { $ref: '#/components/schemas/Notes' }
+        newNotes: { $ref: '#/components/schemas/Notes' }
+        reason: { type: string }
+        changedAt: { type: string, format: date-time }
+        newVersion: { type: integer, format: int64 }
+    FileLine:
+      type: object
+      properties:
+        lineNo: { type: integer }
+        merchantReference: { type: string }
+        channelTxnId: { type: string }
+        amount: { type: integer, format: int64 }
+        currency: { type: string }
+        completedAt: { type: string, format: date-time }
+        raw: { type: string, description: The original line. }
+    JudgmentDetail:
+      type: object
+      properties:
+        judgment: { $ref: '#/components/schemas/Judgment' }
+        history:
+          type: array
+          items: { $ref: '#/components/schemas/JudgmentHistory' }
+        fileLines:
+          type: array
+          items: { $ref: '#/components/schemas/FileLine' }
+    RejudgeResult:
+      type: object
+      properties:
+        batchId: { type: integer, format: int64 }
+        readyMarkerReceived: { type: boolean }
+        cutoffPassed: { type: boolean }
+        reviewed: { type: integer }
+        changed: { type: integer }
+        changedJudgments:
+          type: array
+          items: { $ref: '#/components/schemas/Judgment' }
+        added:
+          type: integer
+          description: Judgments added for orders this settlement day owns now and the batch had not judged.
+        addedJudgments:
+          type: array
+          items: { $ref: '#/components/schemas/Judgment' }
+    Row:
+      type: object
+      additionalProperties: true
+      description: One database row, keyed by column name.
+    Metrics:
+      type: object
+      properties:
+        generatedAt: { type: string, format: date-time }
+        outbox:
+          type: object
+          properties:
+            outbox_pending_count: { type: integer, format: int64 }
+            outbox_claimed_count: { type: integer, format: int64 }
+            outbox_needs_manual_replay_count: { type: integer, format: int64 }
+            outbox_unsent_total_count: { type: integer, format: int64 }
+            outbox_oldest_unsent_age_seconds: { type: integer, format: int64 }
+            outbox_sent_count: { type: integer, format: int64 }
+        reconciliation:
+          type: object
+          properties:
+            recon_unresolved_case_count: { type: integer, format: int64 }
+            recon_unresolved_case_count_by_judgment_and_status:
+              type: array
+              items:
+                type: object
+                properties:
+                  judgmentType: { type: string }
+                  caseStatus: { type: string }
+                  count: { type: integer, format: int64 }
+                  oldestAgeSeconds: { type: integer, format: int64 }
+            recon_oldest_unresolved_case_age_seconds: { type: integer, format: int64 }
+    TimelineNode:
+      type: object
+      properties:
+        at: { type: string, format: date-time }
+        stage:
+          type: string
+          enum: [REQUEST, ORDER, INQUIRY, CONFIRMATION, POSTING, OUTBOX_WRITTEN, OUTBOX_ATTEMPT,
+                 OUTBOX_WAITING, OUTBOX_SENT, CONSUMED, RECON_JUDGED, RECON_REJUDGED, CASE]
+        what: { type: string }
+        ref: { type: string }
+    Trace:
+      type: object
+      properties:
+        reconciliationCases:
+          type: array
+          items: { $ref: '#/components/schemas/CaseDetail' }
+        timeline:
+          type: array
+          items: { $ref: '#/components/schemas/TimelineNode' }
+        businessId: { type: string }
+        relatedBusinessIds:
+          type: array
+          items: { type: string }
+        requests:
+          type: array
+          items: { $ref: '#/components/schemas/Row' }
+        topupOrders:
+          type: array
+          items: { $ref: '#/components/schemas/Row' }
+        reversalOrders:
+          type: array
+          items: { $ref: '#/components/schemas/Row' }
+        transferOrders:
+          type: array
+          items: { $ref: '#/components/schemas/Row' }
+        ledgerTransactions:
+          type: array
+          items: { $ref: '#/components/schemas/Row' }
+        ledgerEntries:
+          type: array
+          items: { $ref: '#/components/schemas/Row' }
+        outboxEvents:
+          type: array
+          items: { $ref: '#/components/schemas/Row' }
+        consumedMessages:
+          type: array
+          items: { $ref: '#/components/schemas/Row' }
+          description: Kafka topic, partition, offset and delivery count of each consumed event, with the activity line.
+        exceptionRecords:
+          type: array
+          items: { $ref: '#/components/schemas/Row' }
+        reconciliationJudgments:
+          type: array
+          items: { $ref: '#/components/schemas/JudgmentDetail' }

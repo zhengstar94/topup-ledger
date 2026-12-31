@@ -1,0 +1,244 @@
+# Runs the drill suite on a GitHub-hosted runner: up.sh -> drill.sh -> down.sh.
+# A run of this workflow is the only evidence that it works online; this file alone proves nothing.
+name: drill
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drill-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drill:
+    name: up -> drill -> down
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Docker versions
+        run: |
+          docker version
+          docker compose version
+
+      - name: Start the environment (scripts/up.sh)
+        id: up
+        run: ./scripts/up.sh
+
+      # Not continue-on-error: a non-zero exit of drill.sh fails this step and therefore the job.
+      - name: Run the drills and the global audit (scripts/drill.sh)
+        id: drill
+        run: ./scripts/drill.sh
+
+      # Lightweight batch-reconciliation regressions; independent of the 53 milestone drills.
+      # Not continue-on-error: must execute exactly 4 tests, pass exactly 4, and skip 0.
+      - name: Run reconcile-batch regressions (scripts/reconcile-batch-regression.sh)
+        id: special
+        run: ./scripts/reconcile-batch-regression.sh
+
+      # Lightweight Outbox Phase 1 correctness suite; independent of the 53 drills and 4 reconcile regressions.
+      # Not continue-on-error: must parse Surefire XML uniquely and report EXECUTED=9 PASSED=9 SKIPPED=0 FAILURES=0 ERRORS=0 RESULT=PASS.
+      - name: Run outbox-phase1 regressions (scripts/outbox-phase1-regression.sh)
+        id: outbox_phase1
+        run: ./scripts/outbox-phase1-regression.sh
+
+      # Lightweight Outbox Phase 2A set-claim correctness suite; independent of the 53 drills and prior specials.
+      # Not continue-on-error: must parse Surefire XML uniquely and report EXECUTED=8 PASSED=8 SKIPPED=0 FAILURES=0 ERRORS=0 RESULT=PASS.
+      - name: Run outbox-phase2a regressions (scripts/outbox-phase2a-regression.sh)
+        id: outbox_phase2a
+        run: ./scripts/outbox-phase2a-regression.sh
+
+      # Lightweight Outbox Phase 2B segmented SENT write-back suite; independent of the 53 drills and prior specials.
+      # Not continue-on-error: must parse Surefire XML uniquely and report EXECUTED=8 PASSED=8 SKIPPED=0 FAILURES=0 ERRORS=0 RESULT=PASS.
+      - name: Run outbox-phase2b regressions (scripts/outbox-phase2b-regression.sh)
+        id: outbox_phase2b
+        run: ./scripts/outbox-phase2b-regression.sh
+
+      # Lightweight Outbox Phase 2C active partial-index suite; independent of the 53 drills and prior specials.
+      # Not continue-on-error: must parse Surefire XML uniquely and report EXECUTED=5 PASSED=5 SKIPPED=0 FAILURES=0 ERRORS=0 RESULT=PASS.
+      - name: Run outbox-phase2c regressions (scripts/outbox-phase2c-regression.sh)
+        id: outbox_phase2c
+        run: ./scripts/outbox-phase2c-regression.sh
+
+      # Everything below runs whether the steps above passed or failed. `if: always()` does not change
+      # the job result: a failed step above keeps the job failed.
+      - name: Collect container logs
+        if: always()
+        run: |
+          mkdir -p ci-logs
+          docker compose --profile drills ps -a > ci-logs/compose-ps.txt 2>&1 || true
+          docker compose --profile drills logs --no-color --timestamps > ci-logs/compose-all.txt 2>&1 || true
+          for service in postgres kafka channel-sim app; do
+            docker compose logs --no-color --timestamps "$service" > "ci-logs/$service.txt" 2>&1 || true
+          done
+          docker images --digests > ci-logs/docker-images.txt 2>&1 || true
+          ls -la drill-results > ci-logs/drill-results-listing.txt 2>&1 || true
+
+      - name: Upload drill results and container logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drill-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            drill-results/
+            ci-logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop the environment (scripts/down.sh)
+        if: always()
+        run: ./scripts/down.sh
+
+      # Last word on the result, after the cleanup: the job is green only if up/drill/special/outbox-phase1/outbox-phase2a/outbox-phase2b/outbox-phase2c
+      # all succeeded (including outbox-phase2b and outbox-phase2c) and each summary reports the exact required markers exactly once.
+      - name: Verdict
+        if: always()
+        env:
+          UP_OUTCOME: ${{ steps.up.outcome }}
+          DRILL_OUTCOME: ${{ steps.drill.outcome }}
+          SPECIAL_OUTCOME: ${{ steps.special.outcome }}
+          OUTBOX_PHASE1_OUTCOME: ${{ steps.outbox_phase1.outcome }}
+          OUTBOX_PHASE2A_OUTCOME: ${{ steps.outbox_phase2a.outcome }}
+          OUTBOX_PHASE2B_OUTCOME: ${{ steps.outbox_phase2b.outcome }}
+          OUTBOX_PHASE2C_OUTCOME: ${{ steps.outbox_phase2c.outcome }}
+        run: |
+          {
+            echo "### Drill run"
+            echo "- scripts/up.sh: ${UP_OUTCOME}"
+            echo "- scripts/drill.sh: ${DRILL_OUTCOME}"
+            echo "- scripts/reconcile-batch-regression.sh: ${SPECIAL_OUTCOME}"
+            echo "- scripts/outbox-phase1-regression.sh: ${OUTBOX_PHASE1_OUTCOME}"
+            echo "- scripts/outbox-phase2a-regression.sh: ${OUTBOX_PHASE2A_OUTCOME}"
+            echo "- scripts/outbox-phase2b-regression.sh: ${OUTBOX_PHASE2B_OUTCOME}"
+            echo "- scripts/outbox-phase2c-regression.sh: ${OUTBOX_PHASE2C_OUTCOME}"
+            if [ -f drill-results/special-regression/summary.txt ]; then
+              echo
+              echo 'special-regression summary:'
+              echo '```'
+              cat drill-results/special-regression/summary.txt
+              echo '```'
+            else
+              echo "- drill-results/special-regression/summary.txt: not produced"
+            fi
+            if [ -f drill-results/outbox-phase1/summary.txt ]; then
+              echo
+              echo 'outbox-phase1 summary:'
+              echo '```'
+              cat drill-results/outbox-phase1/summary.txt
+              echo '```'
+            else
+              echo "- drill-results/outbox-phase1/summary.txt: not produced"
+            fi
+            if [ -f drill-results/outbox-phase2a/summary.txt ]; then
+              echo
+              echo 'outbox-phase2a summary:'
+              echo '```'
+              cat drill-results/outbox-phase2a/summary.txt
+              echo '```'
+            else
+              echo "- drill-results/outbox-phase2a/summary.txt: not produced"
+            fi
+            if [ -f drill-results/outbox-phase2b/summary.txt ]; then
+              echo
+              echo 'outbox-phase2b summary:'
+              echo '```'
+              cat drill-results/outbox-phase2b/summary.txt
+              echo '```'
+            else
+              echo "- drill-results/outbox-phase2b/summary.txt: not produced"
+            fi
+            if [ -f drill-results/outbox-phase2c/summary.txt ]; then
+              echo
+              echo 'outbox-phase2c summary:'
+              echo '```'
+              cat drill-results/outbox-phase2c/summary.txt
+              echo '```'
+            else
+              echo "- drill-results/outbox-phase2c/summary.txt: not produced"
+            fi
+            if [ -f drill-results/summary.txt ]; then
+              echo
+              echo 'drill summary:'
+              echo '```'
+              cat drill-results/summary.txt
+              echo '```'
+            else
+              echo "- drill-results/summary.txt: not produced"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Reject missing or duplicate summary marker lines: each key must appear exactly once
+          # with the exact required value. Do not accept a check that only greps one PASS.
+          require_exact_once() {
+            file="$1"
+            key="$2"
+            want="$3"
+            if [ ! -f "$file" ]; then
+              echo "::error::missing summary file: $file (required key $key=$want)"
+              exit 1
+            fi
+            count=$(grep -c -E "^${key}=" "$file" || true)
+            if [ "$count" -ne 1 ]; then
+              echo "::error::$file: key $key must appear exactly once (found $count); rejecting missing/duplicate marker lines"
+              exit 1
+            fi
+            actual=$(grep -E "^${key}=" "$file" | head -n 1)
+            if [ "$actual" != "${key}=${want}" ]; then
+              echo "::error::$file: expected ${key}=${want}, got: $actual"
+              exit 1
+            fi
+          }
+
+          if [ "${UP_OUTCOME}" != "success" ] || [ "${DRILL_OUTCOME}" != "success" ] || [ "${SPECIAL_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE1_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2A_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2B_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2C_OUTCOME}" != "success" ]; then
+            echo "::error::up.sh=${UP_OUTCOME}, drill.sh=${DRILL_OUTCOME}, reconcile-batch-regression.sh=${SPECIAL_OUTCOME}, outbox-phase1-regression.sh=${OUTBOX_PHASE1_OUTCOME}, outbox-phase2a-regression.sh=${OUTBOX_PHASE2A_OUTCOME}, outbox-phase2b-regression.sh=${OUTBOX_PHASE2B_OUTCOME}, outbox-phase2c-regression.sh=${OUTBOX_PHASE2C_OUTCOME}"
+            exit 1
+          fi
+
+          require_exact_once drill-results/special-regression/summary.txt SPECIAL_REGRESSION_RESULT PASS
+          require_exact_once drill-results/special-regression/summary.txt SPECIAL_REGRESSION_EXECUTED 4
+          require_exact_once drill-results/special-regression/summary.txt SPECIAL_REGRESSION_PASSED 4
+          require_exact_once drill-results/special-regression/summary.txt SPECIAL_REGRESSION_SKIPPED 0
+
+          require_exact_once drill-results/outbox-phase1/summary.txt EXECUTED 9
+          require_exact_once drill-results/outbox-phase1/summary.txt PASSED 9
+          require_exact_once drill-results/outbox-phase1/summary.txt SKIPPED 0
+          require_exact_once drill-results/outbox-phase1/summary.txt FAILURES 0
+          require_exact_once drill-results/outbox-phase1/summary.txt ERRORS 0
+          require_exact_once drill-results/outbox-phase1/summary.txt RESULT PASS
+
+          require_exact_once drill-results/outbox-phase2a/summary.txt EXECUTED 8
+          require_exact_once drill-results/outbox-phase2a/summary.txt PASSED 8
+          require_exact_once drill-results/outbox-phase2a/summary.txt SKIPPED 0
+          require_exact_once drill-results/outbox-phase2a/summary.txt FAILURES 0
+          require_exact_once drill-results/outbox-phase2a/summary.txt ERRORS 0
+          require_exact_once drill-results/outbox-phase2a/summary.txt RESULT PASS
+
+          require_exact_once drill-results/outbox-phase2b/summary.txt EXECUTED 8
+          require_exact_once drill-results/outbox-phase2b/summary.txt PASSED 8
+          require_exact_once drill-results/outbox-phase2b/summary.txt SKIPPED 0
+          require_exact_once drill-results/outbox-phase2b/summary.txt FAILURES 0
+          require_exact_once drill-results/outbox-phase2b/summary.txt ERRORS 0
+          require_exact_once drill-results/outbox-phase2b/summary.txt RESULT PASS
+
+          require_exact_once drill-results/outbox-phase2c/summary.txt EXECUTED 5
+          require_exact_once drill-results/outbox-phase2c/summary.txt PASSED 5
+          require_exact_once drill-results/outbox-phase2c/summary.txt SKIPPED 0
+          require_exact_once drill-results/outbox-phase2c/summary.txt FAILURES 0
+          require_exact_once drill-results/outbox-phase2c/summary.txt ERRORS 0
+          require_exact_once drill-results/outbox-phase2c/summary.txt RESULT PASS
+
+          if ! grep -q "RESULT: PASS" drill-results/summary.txt 2>/dev/null; then
+            echo "::error::drill-results/summary.txt does not report RESULT: PASS"
+            exit 1
+          fi

@@ -1,0 +1,104 @@
+# Main application configuration. All timestamps are UTC; amounts are minor-unit integers.
+spring:
+  application:
+    name: ledger-app
+  datasource:
+    # Runtime (application) account: owns no table, INSERT/SELECT only on ledger_entry.
+    url: ${LEDGER_DB_URL:jdbc:postgresql://localhost:5432/topup_ledger}
+    username: ${LEDGER_DB_APP_USER:ledger_app}
+    password: ${LEDGER_DB_APP_PASSWORD:demo_app_pw}
+    hikari:
+      maximum-pool-size: 16
+  flyway:
+    # Migration account: owner of all business tables, used only by Flyway.
+    url: ${spring.datasource.url}
+    user: ${LEDGER_DB_MIGRATOR_USER:ledger_migrator}
+    password: ${LEDGER_DB_MIGRATOR_PASSWORD:demo_migrator_pw}
+    placeholders:
+      appRole: ${spring.datasource.username}
+      reconRole: ${ledger.recon-datasource.username}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    consumer:
+      group-id: ${ledger.kafka.consumer-group}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+      auto-startup: ${ledger.kafka.enabled}
+  jackson:
+    time-zone: UTC
+    default-property-inclusion: always
+
+server:
+  port: ${LEDGER_PORT:8080}
+
+ledger:
+  currency: USD
+  # Reconciliation runtime account (imports, rejudges, case handling): read-only on the ledger tables,
+  # the only runtime role that may write reconciliation and case tables.
+  recon-datasource:
+    url: ${spring.datasource.url}
+    username: ${LEDGER_DB_RECON_USER:ledger_recon_app}
+    password: ${LEDGER_DB_RECON_PASSWORD:demo_recon_pw}
+    hikari:
+      maximum-pool-size: 8
+  callback-url: ${LEDGER_CALLBACK_URL:http://localhost:8080/api/channel-callbacks/topups}
+  channel:
+    base-url: ${CHANNEL_BASE_URL:http://localhost:8090}
+    connect-timeout: 2s
+    read-timeout: 3s
+  idempotency:
+    lease: 60s
+  topup:
+    max-resends: 3
+    inquiry:
+      unacked-interval: 30s
+      acked-interval: 2m
+      batch-size: 50
+  scheduling:
+    enabled: true
+    inquiry-delay: 10s
+    outbox-delay: 1s
+    # One drain round may claim at most this many batches before yielding to the fixed delay.
+    outbox-max-batches-per-round: 100
+    # Checked only between batches; an in-flight batch is never interrupted.
+    outbox-max-round-duration: 2s
+  kafka:
+    enabled: true
+    topic: wallet-events
+    partitions: 3
+    consumer-group: wallet-activity
+  outbox:
+    batch-size: 50
+    claim-ttl: 60s
+    # automatic attempts before an event needs a manual replay
+    max-attempts: 5
+    # wait before attempt n+1 is backoff-base * 2^(n-1): 1s, 2s, 4s, 8s
+    backoff-base: 1s
+    send-timeout: 10s
+    # Healthy SENT write-back segment size. When omitted, defaults to min(10, batch-size).
+    # Set explicitly to 1 for per-row immediate write-back fallback. Explicit illegal values
+    # ( <1 or > batch-size ) are rejected at startup.
+    # sent-writeback-batch-size: 10
+  fault-injection:
+    enabled: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: drill
+ledger:
+  scheduling:
+    # drills trigger background jobs explicitly and move an injected clock instead of waiting
+    enabled: false
+  fault-injection:
+    enabled: true

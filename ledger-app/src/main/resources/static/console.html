@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>topup-ledger - read-only console</title>
+<style>
+  :root { --ink:#1b1f24; --muted:#5b6570; --line:#d9dee3; --bg:#f6f7f9; --card:#fff; --ok:#1a7f4b; --warn:#a15c00; --bad:#b3261e; --accent:#2457c5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans SC",sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 24px; }
+  header h1 { margin:0 0 2px; font-size:18px; }
+  header p { margin:0; color:var(--muted); }
+  main { max-width:1320px; margin:0 auto; padding:18px 24px 48px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px 18px; margin-bottom:18px; }
+  h2 { margin:0 0 4px; font-size:16px; }
+  h3 { margin:16px 0 6px; font-size:14px; }
+  .hint { color:var(--muted); margin:0 0 12px; max-width:95ch; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; }
+  .metric { border:1px solid var(--line); border-radius:6px; padding:10px 12px; }
+  .metric .v { font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .metric .n { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11.5px; color:var(--muted); word-break:break-all; }
+  .metric .d { font-size:12px; color:var(--muted); margin-top:2px; }
+  .metric.alert .v { color:var(--warn); }
+  .scroll { overflow:auto; max-height:340px; border:1px solid var(--line); border-radius:6px; }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; }
+  th, td { text-align:left; padding:5px 9px; border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:top; }
+  th { position:sticky; top:0; background:#eef1f4; font-weight:600; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td.wrap { white-space:normal; min-width:260px; }
+  tr.pick { cursor:pointer; }
+  tr.pick:hover td { background:#eef3ff; }
+  tr.sel td { background:#e3ecff; }
+  code, .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; }
+  .tag { display:inline-block; padding:0 6px; border-radius:10px; border:1px solid var(--line); font-size:11.5px; background:#f1f3f5; }
+  .tag.ok { color:var(--ok); border-color:#b7dcc7; background:#eef8f2; }
+  .tag.warn { color:var(--warn); border-color:#ecd3a6; background:#fdf6e8; }
+  .tag.bad { color:var(--bad); border-color:#efc1bd; background:#fdf0ef; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  input[type=text] { flex:1 1 380px; padding:6px 9px; border:1px solid var(--line); border-radius:6px; font:inherit; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12.5px; }
+  button { padding:6px 12px; border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:6px; font:inherit; cursor:pointer; }
+  button.plain { background:#fff; color:var(--accent); }
+  .grid2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
+  @media (max-width:980px) { .grid2 { grid-template-columns:1fr; } }
+  ol.timeline { list-style:none; margin:0; padding:0; border-left:2px solid var(--line); margin-left:8px; }
+  ol.timeline li { position:relative; padding:4px 0 10px 16px; }
+  ol.timeline li::before { content:""; position:absolute; left:-6px; top:9px; width:10px; height:10px; border-radius:50%; background:var(--accent); }
+  ol.timeline li.s-CASE::before { background:#7b3fb5; }
+  ol.timeline li.s-RECON_JUDGED::before, ol.timeline li.s-RECON_REJUDGED::before { background:#0b7a75; }
+  ol.timeline li.s-OUTBOX_WAITING::before, ol.timeline li.s-OUTBOX_ATTEMPT::before { background:var(--warn); }
+  ol.timeline .at { color:var(--muted); font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; }
+  ol.timeline .stage { font-weight:600; margin:0 6px; }
+  ol.timeline .ref { color:var(--muted); font-size:12px; }
+  .steps { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 12px; }
+  .step { border:1px solid var(--line); border-radius:6px; padding:4px 8px; font-size:12.5px; background:#f1f3f5; color:var(--muted); }
+  .step.done { background:#eef8f2; border-color:#b7dcc7; color:var(--ok); }
+  .err { color:var(--bad); }
+  .empty { color:var(--muted); padding:10px; }
+  footer { color:var(--muted); font-size:12.5px; max-width:1320px; margin:0 auto; padding:0 24px 30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>topup-ledger &middot; read-only console</h1>
+  <p>Demo page. It only reads: every call it makes is an HTTP <code>GET</code>. There is no login, no form that posts,
+     and no button that claims, approves, rejudges or replays anything. Amounts are minor units; times are UTC on the application clock.</p>
+</header>
+<main>
+
+<section id="sec-metrics">
+  <h2>1 &middot; Backlog and unresolved differences</h2>
+  <p class="hint">Computed from the tables at the moment of the call. "Unsent" is every outbox event that has not
+     reached <code>SENT</code> (pending + claimed + waiting for a manual replay). Ages are seconds since the oldest such row was created.</p>
+  <div class="row"><button class="plain" id="refresh" type="button">Reload all (GET)</button><span id="generated" class="hint" style="margin:0"></span></div>
+  <div class="cards" id="metric-cards"></div>
+  <h3>Unresolved cases by technical judgment and case status</h3>
+  <div class="scroll"><table id="metric-breakdown"></table></div>
+</section>
+
+<section id="sec-ledger">
+  <h2>2 &middot; Wallets, entries and wallet activity</h2>
+  <p class="hint">The stored balance must equal the balance derived from the entries. Entries are never updated or deleted;
+     a correction is a new posting. The activity feed is built by the Kafka consumer, one line per event ID. Click a wallet to filter.</p>
+  <h3>Wallets</h3>
+  <div class="scroll"><table id="wallets"></table></div>
+  <div class="grid2">
+    <div><h3 id="entries-title">Ledger entries (newest postings first)</h3><div class="scroll"><table id="entries"></table></div></div>
+    <div><h3 id="activity-title">Wallet activity (from Kafka)</h3><div class="scroll"><table id="activity"></table></div></div>
+  </div>
+</section>
+
+<section id="sec-recon">
+  <h2>3 &middot; Reconciliation: batches, two state lines, four-eye history</h2>
+  <p class="hint">Two separate lines. The <b>technical judgment</b> (with its version) is written only by import and rejudge.
+     The <b>case status</b> (with its own version) is moved by people: a maker proposes, a different checker approves.
+     A proposal made on an older judgment version cannot be approved. Click a batch to list its judgments; click a case to read its history.</p>
+  <h3>Batches</h3>
+  <div class="scroll"><table id="batches"></table></div>
+  <h3 id="judgments-title">Judgments of the selected batch</h3>
+  <div class="scroll"><table id="judgments"></table></div>
+  <h3>Cases</h3>
+  <div class="scroll"><table id="cases"></table></div>
+  <h3 id="history-title">History of the selected case (append-only)</h3>
+  <div class="scroll"><table id="case-history"></table></div>
+</section>
+
+<section id="sec-trace">
+  <h2>4 &middot; Follow one merchant_reference</h2>
+  <p class="hint">Pick a reference or type one. The timeline lists, in time order, what happened to it: request, order,
+     inquiry, confirmation, posting, outbox write, delivery attempts, Kafka consumption, reconciliation judgments and every case action.</p>
+  <div class="row">
+    <input type="text" id="ref-input" placeholder="merchant_reference, for example TP-..." aria-label="merchant reference">
+    <button id="ref-go" type="button">Show timeline (GET)</button>
+  </div>
+  <div class="scroll" style="max-height:230px"><table id="references"></table></div>
+  <div id="trace-out"></div>
+</section>
+
+</main>
+<footer>
+  Demo operators are told apart by a request header only; that is not authentication. This project is a demonstration and is not an operations system that could be put into service as it is.
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  // Every request this page makes goes through this one function, and it can only GET.
+  var HEADERS = { "X-Client-Id": "console", "Accept": "application/json" };
+  function get(path) {
+    return fetch(path, { method: "GET", headers: HEADERS, cache: "no-store" }).then(function (r) {
+      return r.json().then(function (body) {
+        if (!r.ok) { throw new Error((body && body.code ? body.code + ": " : "") + (body && body.message ? body.message : "HTTP " + r.status)); }
+        return body;
+      });
+    });
+  }
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) { Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); }); }
+    if (text !== undefined && text !== null) { e.textContent = String(text); }
+    return e;
+  }
+  function show(v) { return v === null || v === undefined ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v)); }
+  function tagClass(v) {
+    v = String(v);
+    if (/^(SENT|SUCCEEDED|MATCHED|RESOLVED_CLOSED|SYSTEM_CLOSED|ACTIVE|COMPLETED|APPROVED)$/.test(v)) { return "tag ok"; }
+    if (/^(PENDING|CLAIMED|OPEN|INVESTIGATING|PENDING_APPROVAL|REOPENED|TIMING_PENDING|SUPERSEDED|NO_LONGER_APPLICABLE)$/.test(v)) { return "tag warn"; }
+    if (/MISMATCH|MISSING|NOT_POSTED|CONFLICT|FAILED|REJECTED|NEEDS_MANUAL_REPLAY|STALE|DUPLICATE/.test(v)) { return "tag bad"; }
+    return "tag";
+  }
+  // cols: [{k, t, num, tag, wrap, f}]
+  function table(id, cols, rows, onPick, isSelected) {
+    var t = $(id);
+    t.textContent = "";
+    var head = el("tr");
+    cols.forEach(function (c) { head.appendChild(el("th", null, c.t || c.k)); });
+    var thead = el("thead"); thead.appendChild(head); t.appendChild(thead);
+    var body = el("tbody");
+    if (!rows || rows.length === 0) {
+      var tr0 = el("tr"); var td0 = el("td", { colspan: String(cols.length), "class": "empty" }, "nothing here yet"); tr0.appendChild(td0); body.appendChild(tr0);
+    }
+    (rows || []).forEach(function (r) {
+      var tr = el("tr");
+      if (onPick) { tr.className = "pick" + (isSelected && isSelected(r) ? " sel" : ""); tr.addEventListener("click", function () { onPick(r); }); }
+      cols.forEach(function (c) {
+        var v = c.f ? c.f(r) : r[c.k];
+        var td = el("td", c.num ? { "class": "num" } : (c.wrap ? { "class": "wrap" } : null));
+        if (c.tag && v !== null && v !== undefined && v !== "") { td.appendChild(el("span", { "class": tagClass(v) }, v)); }
+        else { td.textContent = show(v); }
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    t.appendChild(body);
+  }
+  function fail(id, e) { var t = $(id); t.textContent = ""; t.appendChild(el("div", { "class": "err empty" }, "could not load: " + e.message)); }
+
+  var state = { wallet: null, batch: null, caseId: null, ref: null };
+
+  // ---- 1 metrics
+  function loadMetrics() {
+    return get("/api/ops/metrics").then(function (m) {
+      $("generated").textContent = "application clock: " + m.generatedAt;
+      var o = m.outbox, r = m.reconciliation;
+      var cards = [
+        ["outbox_unsent_total_count", o.outbox_unsent_total_count, "events not yet SENT, any state", true],
+        ["outbox_oldest_unsent_age_seconds", o.outbox_oldest_unsent_age_seconds, "age of the oldest unsent event, s", true],
+        ["outbox_pending_count", o.outbox_pending_count, "waiting for the next automatic attempt", true],
+        ["outbox_claimed_count", o.outbox_claimed_count, "claimed by a relay worker right now", true],
+        ["outbox_needs_manual_replay_count", o.outbox_needs_manual_replay_count, "automatic attempts used up", true],
+        ["outbox_sent_count", o.outbox_sent_count, "acknowledged by Kafka", false],
+        ["recon_unresolved_case_count", r.recon_unresolved_case_count, "cases not closed by two people or the system", true],
+        ["recon_oldest_unresolved_case_age_seconds", r.recon_oldest_unresolved_case_age_seconds, "age of the oldest unresolved case, s", true]
+      ];
+      var box = $("metric-cards"); box.textContent = "";
+      cards.forEach(function (c) {
+        var d = el("div", { "class": "metric" + (c[3] && Number(c[1]) > 0 ? " alert" : "") });
+        d.appendChild(el("div", { "class": "v" }, c[1]));
+        d.appendChild(el("div", { "class": "n" }, c[0]));
+        d.appendChild(el("div", { "class": "d" }, c[2]));
+        box.appendChild(d);
+      });
+      table("metric-breakdown", [
+        { k: "judgmentType", t: "technical judgment", tag: true }, { k: "caseStatus", t: "case status", tag: true },
+        { k: "count", num: true }, { k: "oldestAgeSeconds", t: "oldest age, s", num: true }
+      ], r.recon_unresolved_case_count_by_judgment_and_status);
+    }).catch(function (e) { fail("metric-cards", e); });
+  }
+
+  // ---- 2 ledger
+  function loadWallets() {
+    return get("/api/console/wallets").then(function (rows) {
+      table("wallets", [
+        { k: "wallet_id", t: "wallet", num: true }, { k: "currency" }, { k: "balance", num: true },
+        { k: "balance_from_entries", t: "balance from entries", num: true },
+        { t: "equal", f: function (r) { return r.balance === r.balance_from_entries ? "yes" : "NO"; } },
+        { k: "entry_count", t: "entries", num: true }, { k: "created_at", t: "created" }, { k: "updated_at", t: "updated" }
+      ], rows, function (r) { state.wallet = state.wallet === r.wallet_id ? null : r.wallet_id; loadWallets(); loadLedger(); },
+        function (r) { return state.wallet === r.wallet_id; });
+    }).catch(function (e) { fail("wallets", e); });
+  }
+  function loadLedger() {
+    var q = state.wallet === null ? "" : "?walletId=" + encodeURIComponent(state.wallet);
+    $("entries-title").textContent = "Ledger entries" + (state.wallet === null ? " (newest postings first)" : " of postings touching wallet " + state.wallet);
+    $("activity-title").textContent = "Wallet activity (from Kafka)" + (state.wallet === null ? "" : " of wallet " + state.wallet);
+    var a = get("/api/console/ledger-entries" + q).then(function (rows) {
+      table("entries", [
+        { k: "transaction_id", t: "posting", num: true }, { k: "line_no", t: "line", num: true }, { k: "transaction_type", t: "type" },
+        { t: "account", f: function (r) { return r.account_id + " " + (r.account_type === "CUSTOMER_WALLET" ? "wallet" : "clearing " + show(r.account_channel)); } },
+        { k: "direction" }, { k: "amount", num: true }, { k: "currency" }, { k: "business_id", t: "business ID" }, { k: "created_at", t: "at" }
+      ], rows, function (r) { pickRef(r.business_id); });
+    }).catch(function (e) { fail("entries", e); });
+    var b = get("/api/console/wallet-activity" + q).then(function (rows) {
+      table("activity", [
+        { k: "event_seq", t: "seq", num: true }, { k: "wallet_id", t: "wallet", num: true }, { k: "event_type", t: "event" },
+        { k: "amount_delta", t: "delta", num: true }, { k: "business_id", t: "business ID" }, { k: "event_id", t: "event ID" },
+        { k: "delivery_count", t: "deliveries seen", num: true }, { k: "recorded_at", t: "recorded" }
+      ], rows, function (r) { pickRef(r.business_id); });
+    }).catch(function (e) { fail("activity", e); });
+    return Promise.all([a, b]);
+  }
+
+  // ---- 3 reconciliation
+  function loadBatches() {
+    return get("/api/ops/reconciliation/batches").then(function (rows) {
+      if (state.batch === null && rows.length > 0) { state.batch = rows[0].batchId; }
+      table("batches", [
+        { k: "batchId", t: "batch", num: true }, { k: "channel" }, { k: "settlementDay", t: "settlement day" }, { k: "status", tag: true },
+        { k: "actualCount", t: "lines", num: true }, { k: "actualTotal", t: "total", num: true }, { k: "fileRevision", t: "file revision" },
+        { k: "supersedesBatchId", t: "replaces", num: true }, { k: "supersededByBatchId", t: "replaced by", num: true },
+        { k: "rejectReason", t: "reject reason" }, { k: "importedAt", t: "imported" }, { k: "lastJudgedAt", t: "last judged" }
+      ], rows, function (r) { state.batch = r.batchId; loadBatches(); }, function (r) { return state.batch === r.batchId; });
+      return loadJudgments();
+    }).catch(function (e) { fail("batches", e); });
+  }
+  function loadJudgments() {
+    if (state.batch === null) { table("judgments", [{ t: "judgments" }], []); return Promise.resolve(); }
+    $("judgments-title").textContent = "Judgments of batch " + state.batch + " - technical line and case line side by side";
+    return get("/api/ops/reconciliation/batches/" + encodeURIComponent(state.batch) + "/judgments").then(function (rows) {
+      table("judgments", [
+        { k: "judgmentId", t: "judgment", num: true }, { k: "merchantReference", t: "merchant_reference" },
+        { k: "judgmentType", t: "technical judgment", tag: true }, { k: "judgmentVersion", t: "judgment version", num: true },
+        { k: "caseStatus", t: "case status", tag: true }, { k: "caseVersion", t: "case version", num: true },
+        { k: "caseId", t: "case", num: true }, { k: "direction" }, { k: "updatedAt", t: "updated" }
+      ], rows, function (r) { if (r.caseId !== null && r.caseId !== undefined) { state.caseId = r.caseId; loadCaseHistory(); } pickRef(r.merchantReference); });
+    }).catch(function (e) { fail("judgments", e); });
+  }
+  function loadCases() {
+    return get("/api/ops/reconciliation/cases").then(function (rows) {
+      if (state.caseId === null && rows.length > 0) {
+        var closed = rows.filter(function (c) { return c.caseStatus === "RESOLVED_CLOSED"; });
+        state.caseId = (closed[0] || rows[0]).caseId;
+      }
+      table("cases", [
+        { k: "caseId", t: "case", num: true }, { k: "batchId", t: "batch", num: true }, { k: "merchantReference", t: "merchant_reference" },
+        { k: "judgmentType", t: "technical judgment", tag: true }, { k: "judgmentVersion", t: "judgment version", num: true },
+        { k: "caseStatus", t: "case status", tag: true }, { k: "version", t: "case version", num: true }, { k: "claimedBy", t: "claimed by" },
+        { t: "open proposal", f: function (r) { return r.proposal ? "maker " + r.proposal.makerId + " on judgment v" + r.proposal.judgmentVersion : ""; } },
+        { t: "closed by", f: function (r) { return r.resolution ? "maker " + r.resolution.makerId + ", checker " + r.resolution.checkerId + ", judgment v" + r.resolution.approvedJudgmentVersion : ""; } },
+        { t: "conclusion", wrap: true, f: function (r) { return r.resolution ? r.resolution.conclusion : (r.proposal ? r.proposal.conclusion : ""); } },
+        { k: "updatedAt", t: "updated" }
+      ], rows, function (r) { state.caseId = r.caseId; loadCases(); }, function (r) { return state.caseId === r.caseId; });
+      return loadCaseHistory();
+    }).catch(function (e) { fail("cases", e); });
+  }
+  function loadCaseHistory() {
+    if (state.caseId === null) { table("case-history", [{ t: "history" }], []); return Promise.resolve(); }
+    $("history-title").textContent = "History of case " + state.caseId + " (append-only; one row per action, written in the action's transaction)";
+    return get("/api/ops/reconciliation/cases/" + encodeURIComponent(state.caseId)).then(function (d) {
+      table("case-history", [
+        { k: "eventSeq", t: "#", num: true }, { k: "occurredAt", t: "at" }, { k: "action", tag: true },
+        { t: "status", f: function (h) { return show(h.oldStatus) + " -> " + h.newStatus; } }, { k: "caseVersion", t: "case version", num: true },
+        { t: "by", f: function (h) { return h.actorType + " " + h.actorId; } },
+        { t: "judgment at that time", f: function (h) { return h.judgmentType + " v" + h.judgmentVersion; } },
+        { t: "maker / checker", f: function (h) { return h.checkerId ? h.makerId + " / " + h.checkerId + " (judgment v" + h.approvedJudgmentVersion + ")" : show(h.makerId); } },
+        { t: "conclusion or reason", wrap: true, f: function (h) { return [h.classificationCode, h.evidenceReference, h.conclusion, h.reason].filter(function (x) { return x; }).join(" | "); } },
+        { k: "executedDbRole", t: "database role" }
+      ], d.history);
+    }).catch(function (e) { fail("case-history", e); });
+  }
+
+  // ---- 4 trace
+  function loadReferences() {
+    return get("/api/console/references").then(function (rows) {
+      table("references", [
+        { k: "merchant_reference" }, { k: "order_status", t: "order", tag: true }, { k: "amount", num: true }, { k: "wallet_id", t: "wallet", num: true },
+        { k: "outbox", t: "outbox event : status / attempts" }, { k: "judgments", t: "judgments" }, { k: "cases", t: "cases" }, { k: "created_at", t: "created" }
+      ], rows, function (r) { pickRef(r.merchant_reference); }, function (r) { return state.ref === r.merchant_reference; });
+    }).catch(function (e) { fail("references", e); });
+  }
+  function pickRef(ref) { $("ref-input").value = ref; showTrace(); }
+  var STEPS = [
+    ["ordered", ["REQUEST", "ORDER"]], ["inquiry / confirmation", ["INQUIRY", "CONFIRMATION"]], ["posted", ["POSTING"]],
+    ["outbox written", ["OUTBOX_WRITTEN"]], ["delivered to Kafka", ["OUTBOX_SENT"]], ["consumed", ["CONSUMED"]],
+    ["reconciled", ["RECON_JUDGED", "RECON_REJUDGED"]], ["case handled", ["CASE"]]
+  ];
+  function showTrace() {
+    var ref = $("ref-input").value.trim();
+    var out = $("trace-out");
+    if (!ref) { out.textContent = ""; return Promise.resolve(); }
+    state.ref = ref;
+    return get("/api/ops/trace/" + encodeURIComponent(ref)).then(function (t) {
+      out.textContent = "";
+      out.appendChild(el("h3", null, "Timeline of " + t.businessId));
+      var seen = {}; t.timeline.forEach(function (n) { seen[n.stage] = true; });
+      var steps = el("div", { "class": "steps" });
+      STEPS.forEach(function (s) {
+        var done = s[1].some(function (x) { return seen[x]; });
+        steps.appendChild(el("span", { "class": "step" + (done ? " done" : "") }, (done ? "\u2713 " : "\u2022 ") + s[0]));
+      });
+      out.appendChild(steps);
+      var facts = [];
+      (t.topupOrders || []).forEach(function (o) { facts.push("order " + o.status + ", amount " + o.amount + " " + o.currency + ", resends " + o.resend_count); });
+      (t.outboxEvents || []).forEach(function (e) { facts.push(e.event_type + " " + e.status + " after " + e.attempts + " attempt(s)" + (e.attempts > 1 ? " - earlier attempts failed and were retried" : "")); });
+      (t.consumedMessages || []).forEach(function (m) { facts.push("consumed once as event " + m.event_id + " (deliveries seen: " + m.delivery_count + ")"); });
+      (t.reconciliationJudgments || []).forEach(function (j) { facts.push("batch " + j.judgment.batchId + ": " + j.judgment.judgmentType + " v" + j.judgment.judgmentVersion); });
+      (t.reconciliationCases || []).forEach(function (c) {
+        var v = c.caseView; facts.push("case " + v.caseId + ": " + v.caseStatus + " v" + v.version + (v.resolution ? ", maker " + v.resolution.makerId + ", checker " + v.resolution.checkerId : ""));
+      });
+      var ul = el("ul"); facts.forEach(function (f) { ul.appendChild(el("li", null, f)); }); out.appendChild(ul);
+      var ol = el("ol", { "class": "timeline" });
+      t.timeline.forEach(function (n) {
+        var li = el("li", { "class": "s-" + n.stage });
+        li.appendChild(el("span", { "class": "at" }, n.at));
+        li.appendChild(el("span", { "class": "stage" }, n.stage));
+        li.appendChild(el("span", { "class": "ref" }, n.ref));
+        li.appendChild(el("div", null, n.what));
+        ol.appendChild(li);
+      });
+      out.appendChild(ol);
+      loadReferences();
+    }).catch(function (e) { out.textContent = ""; out.appendChild(el("div", { "class": "err" }, "No timeline: " + e.message)); });
+  }
+
+  function loadAll() {
+    return Promise.all([loadMetrics(), loadWallets(), loadLedger(), loadBatches(), loadCases(), loadReferences()]);
+  }
+  $("refresh").addEventListener("click", function () { loadAll(); showTrace(); });
+  $("ref-go").addEventListener("click", showTrace);
+  $("ref-input").addEventListener("keydown", function (e) { if (e.key === "Enter") { showTrace(); } });
+  var fromUrl = new URLSearchParams(window.location.search).get("ref");
+  if (fromUrl) { $("ref-input").value = fromUrl; }
+  loadAll().then(function () { if (fromUrl) { showTrace(); } });
+})();
+</script>
+</body>
+</html>

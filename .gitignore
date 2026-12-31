@@ -1,0 +1,8 @@
+target/
+drill-results/
+*.log
+.env
+.idea/
+.vscode/
+*.iml
+.m2/

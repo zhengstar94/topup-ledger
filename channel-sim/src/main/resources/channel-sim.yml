@@ -1,0 +1,32 @@
+# Simulated channel configuration (fictional channel, synthetic data only).
+spring:
+  application:
+    name: channel-sim
+  jackson:
+    time-zone: UTC
+
+server:
+  port: ${SIM_PORT:8090}
+
+sim:
+  control:
+    # Scenario control endpoints exist only in the drill profile.
+    enabled: false
+  auto-complete:
+    # Outside drills the simulator completes every accepted order as SUCCEEDED and calls back.
+    enabled: true
+    delay: 1s
+  hold-timeout: 30s
+  drop-hold: 5s
+  delay: 2s
+
+---
+spring:
+  config:
+    activate:
+      on-profile: drill
+sim:
+  control:
+    enabled: true
+  auto-complete:
+    enabled: false
