@@ -76,6 +76,9 @@ ledger:
     topic: wallet-events
     partitions: 3
     consumer-group: wallet-activity
+    # Fail-closed consumer retry backoff between attempts on unexpected listener failures.
+    # Must be > 0ms; 0 or negative values refuse to start.
+    consumer-retry-interval: 1s
   outbox:
     batch-size: 50
     claim-ttl: 60s

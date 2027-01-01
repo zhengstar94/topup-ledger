@@ -71,6 +71,12 @@ jobs:
         id: outbox_phase2c
         run: ./scripts/outbox-phase2c-regression.sh
 
+      # Lightweight fail-closed consumer DB-fault suite; independent of the 53 drills and prior specials.
+      # Not continue-on-error: must parse Surefire XML uniquely and report EXECUTED=2 PASSED=2 SKIPPED=0 FAILURES=0 ERRORS=0 RESULT=PASS.
+      - name: Run consumer-dbfault regressions (scripts/consumer-dbfault-regression.sh)
+        id: consumer_dbfault
+        run: ./scripts/consumer-dbfault-regression.sh
+
       # Everything below runs whether the steps above passed or failed. `if: always()` does not change
       # the job result: a failed step above keeps the job failed.
       - name: Collect container logs
@@ -100,8 +106,8 @@ jobs:
         if: always()
         run: ./scripts/down.sh
 
-      # Last word on the result, after the cleanup: the job is green only if up/drill/special/outbox-phase1/outbox-phase2a/outbox-phase2b/outbox-phase2c
-      # all succeeded (including outbox-phase2b and outbox-phase2c) and each summary reports the exact required markers exactly once.
+      # Last word on the result, after the cleanup: the job is green only if up/drill/special/outbox-phase1/outbox-phase2a/outbox-phase2b/outbox-phase2c/consumer-dbfault
+      # all succeeded (including outbox-phase2c and consumer-dbfault) and each summary reports the exact required markers exactly once.
       - name: Verdict
         if: always()
         env:
@@ -112,6 +118,7 @@ jobs:
           OUTBOX_PHASE2A_OUTCOME: ${{ steps.outbox_phase2a.outcome }}
           OUTBOX_PHASE2B_OUTCOME: ${{ steps.outbox_phase2b.outcome }}
           OUTBOX_PHASE2C_OUTCOME: ${{ steps.outbox_phase2c.outcome }}
+          CONSUMER_DBFAULT_OUTCOME: ${{ steps.consumer_dbfault.outcome }}
         run: |
           {
             echo "### Drill run"
@@ -122,6 +129,7 @@ jobs:
             echo "- scripts/outbox-phase2a-regression.sh: ${OUTBOX_PHASE2A_OUTCOME}"
             echo "- scripts/outbox-phase2b-regression.sh: ${OUTBOX_PHASE2B_OUTCOME}"
             echo "- scripts/outbox-phase2c-regression.sh: ${OUTBOX_PHASE2C_OUTCOME}"
+            echo "- scripts/consumer-dbfault-regression.sh: ${CONSUMER_DBFAULT_OUTCOME}"
             if [ -f drill-results/special-regression/summary.txt ]; then
               echo
               echo 'special-regression summary:'
@@ -167,6 +175,15 @@ jobs:
             else
               echo "- drill-results/outbox-phase2c/summary.txt: not produced"
             fi
+            if [ -f drill-results/consumer-dbfault/summary.txt ]; then
+              echo
+              echo 'consumer-dbfault summary:'
+              echo '```'
+              cat drill-results/consumer-dbfault/summary.txt
+              echo '```'
+            else
+              echo "- drill-results/consumer-dbfault/summary.txt: not produced"
+            fi
             if [ -f drill-results/summary.txt ]; then
               echo
               echo 'drill summary:'
@@ -200,8 +217,8 @@ jobs:
             fi
           }
 
-          if [ "${UP_OUTCOME}" != "success" ] || [ "${DRILL_OUTCOME}" != "success" ] || [ "${SPECIAL_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE1_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2A_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2B_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2C_OUTCOME}" != "success" ]; then
-            echo "::error::up.sh=${UP_OUTCOME}, drill.sh=${DRILL_OUTCOME}, reconcile-batch-regression.sh=${SPECIAL_OUTCOME}, outbox-phase1-regression.sh=${OUTBOX_PHASE1_OUTCOME}, outbox-phase2a-regression.sh=${OUTBOX_PHASE2A_OUTCOME}, outbox-phase2b-regression.sh=${OUTBOX_PHASE2B_OUTCOME}, outbox-phase2c-regression.sh=${OUTBOX_PHASE2C_OUTCOME}"
+          if [ "${UP_OUTCOME}" != "success" ] || [ "${DRILL_OUTCOME}" != "success" ] || [ "${SPECIAL_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE1_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2A_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2B_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2C_OUTCOME}" != "success" ] || [ "${CONSUMER_DBFAULT_OUTCOME}" != "success" ]; then
+            echo "::error::up.sh=${UP_OUTCOME}, drill.sh=${DRILL_OUTCOME}, reconcile-batch-regression.sh=${SPECIAL_OUTCOME}, outbox-phase1-regression.sh=${OUTBOX_PHASE1_OUTCOME}, outbox-phase2a-regression.sh=${OUTBOX_PHASE2A_OUTCOME}, outbox-phase2b-regression.sh=${OUTBOX_PHASE2B_OUTCOME}, outbox-phase2c-regression.sh=${OUTBOX_PHASE2C_OUTCOME}, consumer-dbfault-regression.sh=${CONSUMER_DBFAULT_OUTCOME}"
             exit 1
           fi
 
@@ -237,6 +254,13 @@ jobs:
           require_exact_once drill-results/outbox-phase2c/summary.txt FAILURES 0
           require_exact_once drill-results/outbox-phase2c/summary.txt ERRORS 0
           require_exact_once drill-results/outbox-phase2c/summary.txt RESULT PASS
+
+          require_exact_once drill-results/consumer-dbfault/summary.txt EXECUTED 2
+          require_exact_once drill-results/consumer-dbfault/summary.txt PASSED 2
+          require_exact_once drill-results/consumer-dbfault/summary.txt SKIPPED 0
+          require_exact_once drill-results/consumer-dbfault/summary.txt FAILURES 0
+          require_exact_once drill-results/consumer-dbfault/summary.txt ERRORS 0
+          require_exact_once drill-results/consumer-dbfault/summary.txt RESULT PASS
 
           if ! grep -q "RESULT: PASS" drill-results/summary.txt 2>/dev/null; then
             echo "::error::drill-results/summary.txt does not report RESULT: PASS"

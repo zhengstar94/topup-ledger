@@ -108,7 +108,7 @@ curl -fsS "http://localhost:8080/api/ops/trace/${MERCHANT_REF}" -H 'X-Client-Id:
 
 ## 深入阅读
 
-CI 在真实 PostgreSQL 与 Kafka 上运行 87 项自动化正确性门禁（`.github/workflows/drill.yml`）。架构、设计取舍、实测证据与独立性能实验均在 `docs/` 中：
+CI 在真实 PostgreSQL 与 Kafka 上运行 89 项自动化正确性门禁（`.github/workflows/drill.yml`）。架构、设计取舍、实测证据与独立性能实验均在 `docs/` 中：
 
 - [架构说明](docs/architecture.md) 与 [数据模型](docs/data-model.md)
 - [状态图](docs/state-diagrams.md) 与 [对账判定矩阵](docs/reconciliation-matrix.md)
