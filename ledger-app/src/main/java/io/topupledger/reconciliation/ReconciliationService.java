@@ -209,6 +209,8 @@ public class ReconciliationService {
         boolean readyNow = client.fetchReady(before.channel(), before.settlementDay());
 
         return tx.execute(st -> {
+            jdbc.query("SELECT pg_advisory_xact_lock(hashtext(?))", rs -> { },
+                    before.channel() + "|" + before.settlementDay());
             BatchView batch = jdbc.queryForObject("SELECT * FROM recon_batch WHERE id = ? FOR UPDATE", BATCH, batchId);
             requireRejudgeable(batch);
             boolean ready = recordReady(batch.channel(), batch.settlementDay(), readyNow);
