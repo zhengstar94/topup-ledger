@@ -114,5 +114,6 @@ CI 在真实 PostgreSQL 与 Kafka 上运行 89 项自动化正确性门禁（`.g
 - [状态图](docs/state-diagrams.md) 与 [对账判定矩阵](docs/reconciliation-matrix.md)
 - [设计取舍（ADR）](docs/adr.md) 与 [OpenAPI 规格](docs/openapi.yaml)
 - [全局核账不变量](docs/invariants.md) 与 [实测证据](docs/evidence.md)
+- [形式化验证（TLA+ / TLC）](docs/formal-verification/outbox-tla/README.md) — Outbox 租约、token fencing 与重放的有界模型
 - [性能实测](docs/performance.md)
 - [已知限制](docs/known-limitations.md)

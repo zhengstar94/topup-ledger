@@ -114,5 +114,6 @@ CI runs 89 automated correctness checks against real PostgreSQL and Kafka (`.git
 - [State diagrams](docs/state-diagrams.md) & [Reconciliation judgment matrix](docs/reconciliation-matrix.md)
 - [Design decisions (ADR)](docs/adr.md) & [OpenAPI specification](docs/openapi.yaml)
 - [Global audit invariants](docs/invariants.md) & [Measured evidence](docs/evidence.md)
+- [Formal verification (TLA+ / TLC)](docs/formal-verification/outbox-tla/README.md) — bounded model of outbox leasing, token fencing, and replay
 - [Performance measurements](docs/performance.md)
 - [Known limitations](docs/known-limitations.md)
