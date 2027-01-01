@@ -59,6 +59,17 @@ shortcuts; do not deploy this repository as-is to production.
 - **Manual replay and unreadable records**: an event in `NEEDS_MANUAL_REPLAY` stays there until an
   operator explicitly replays it (only events in that state can be replayed). A Kafka record that is
   not a readable event is logged and skipped.
+- **Fail-closed consumer retry (no silent skip)**: for listener exceptions that are not an
+  explicit skip from the projector (invalid JSON still returns `SKIPPED_INVALID` and is not an
+  error-handler path), the consumer uses a fail-closed `DefaultErrorHandler` with
+  `FixedBackOff(1s, UNLIMITED_ATTEMPTS)`. It blocks and retries the same record and does not
+  advance the committed offset past a failed record. Tradeoffs:
+  1. When one consumer thread owns multiple partitions, blocking on a single record can stall the
+     other partitions assigned to that same consumer.
+  2. The 1s short backoff lowers rebalance risk during transient faults, but it does not by itself
+     guarantee that `max.poll.interval.ms` is never exceeded under every failure mode.
+  3. A permanent code error also blocks consumption; this project currently has no DLT topic and no
+     dead-letter replay system.
 - **Eventual read model**: `wallet_activity` is a read model built from events and can lag behind
   the ledger; `ledger_entry` and `wallet.balance` are the source of truth.
 - **Single-broker local Kafka**: one Kafka broker, one replica in the local environment.

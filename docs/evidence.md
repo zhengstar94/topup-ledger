@@ -4,11 +4,11 @@ This is the historical verification archive for `topup-ledger`. Every figure bel
 actual run against real PostgreSQL (and real Kafka for the scenarios that involve Kafka, rather than
 every drill requiring Kafka).
 
-- **Current CI gate (87 checks)**: `./scripts/drill.sh` runs all **53** fault drills below
+- **Current CI gate (89 checks)**: `./scripts/drill.sh` runs all **53** fault drills below
   (`M1`–`M7` drill groups), with each drill verified by all **28** global audit invariants in
-  [invariants.md](invariants.md). In addition, `.github/workflows/drill.yml` runs **34** targeted
-  regression tests via five dedicated regression scripts (reconciliation batching and outbox
-  Phases 1, 2A, 2B, and 2C; see [performance.md](performance.md)), for **87** checks in total.
+  [invariants.md](invariants.md). In addition, `.github/workflows/drill.yml` runs **36** targeted
+  regression tests via six dedicated regression scripts (reconciliation batching, outbox
+  Phases 1, 2A, 2B, and 2C, and consumer DB-fault fail-closed recovery; see [performance.md](performance.md)), for **89** checks in total.
 - **Re-running locally**: run `./scripts/drill.sh` (or `./scripts/drill.sh m1` … `m7`); results are
   written to `drill-results/` (not committed).
 - **Historical audit-count note**: early milestone sections below preserve their original run logs
