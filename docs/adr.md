@@ -85,7 +85,9 @@ problem each decision addresses, what was chosen, why, and what cost was accepte
 - **Why**: A consistent global lock order prevents lock-order deadlocks between concurrent
   transactions operating on the same wallet rows (exercised by opposing-transfer drills).
 - **Trade-off**: This prevents lock-order deadlocks on wallet rows specifically; it does not claim
-  absolute deadlock immunity across unrelated tables or future access paths.
+  absolute deadlock immunity across unrelated tables or future access paths. The wallet row lock uses
+  `FOR NO KEY UPDATE`, which still serializes balance updates and avoids the lock-upgrade deadlock
+  with foreign-key `FOR KEY SHARE` (it does not claim every SQL path is deadlock-free).
 
 ## ADR-6 Outbox with claim token and claim expiry
 

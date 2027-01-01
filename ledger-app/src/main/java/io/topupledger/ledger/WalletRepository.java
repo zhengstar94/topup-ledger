@@ -43,6 +43,9 @@ public class WalletRepository {
     /**
      * Row-locks the given wallets one by one in ascending account id order. Every code path that
      * locks more than one wallet goes through here, so lock order is globally consistent.
+     * Uses {@code FOR NO KEY UPDATE}: still serializes balance updates, and does not conflict with
+     * foreign-key {@code FOR KEY SHARE} (avoids the lock-upgrade deadlock with concurrent inserts
+     * that reference the wallet row).
      */
     public List<Wallet> lockInOrder(long... walletIds) {
         TreeSet<Long> ordered = new TreeSet<>();
@@ -51,7 +54,8 @@ public class WalletRepository {
         }
         List<Wallet> locked = new ArrayList<>();
         for (Long id : ordered) {
-            locked.add(jdbc.query("SELECT * FROM wallet WHERE account_id = ? FOR UPDATE", MAPPER, id).stream()
+            locked.add(jdbc.query("SELECT * FROM wallet WHERE account_id = ? FOR NO KEY UPDATE", MAPPER, id)
+                    .stream()
                     .findFirst()
                     .orElseThrow(() -> new IllegalStateException("Wallet not found: " + id)));
         }
