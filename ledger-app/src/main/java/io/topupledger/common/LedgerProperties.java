@@ -44,9 +44,9 @@ public record LedgerProperties(
                                     + MIN_SECRET_BYTES
                                     + " UTF-8 bytes when callback signature verification is enabled");
                 }
-                if (maxSkew == null || maxSkew.isZero() || maxSkew.isNegative()) {
+                if (maxSkew == null || maxSkew.compareTo(Duration.ofSeconds(1)) < 0) {
                     throw new IllegalArgumentException(
-                            "ledger.callback-signature.max-skew must be > 0 when callback signature verification is enabled");
+                            "ledger.callback-signature.max-skew must be >= 1s when callback signature verification is enabled");
                 }
             }
         }
@@ -59,9 +59,8 @@ public record LedgerProperties(
                 Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$");
 
         public OpsAuth {
-            tokens = tokens == null ? Map.of() : Map.copyOf(tokens);
             if (enabled) {
-                if (tokens.isEmpty()) {
+                if (tokens == null || tokens.isEmpty()) {
                     throw new IllegalArgumentException(
                             "ledger.ops-auth.tokens must not be empty when ops-auth is enabled");
                 }
@@ -84,6 +83,9 @@ public record LedgerProperties(
                                 "ledger.ops-auth.tokens maps the same token to multiple distinct operatorIds");
                     }
                 }
+                tokens = Map.copyOf(tokens);
+            } else {
+                tokens = Map.of();
             }
         }
     }

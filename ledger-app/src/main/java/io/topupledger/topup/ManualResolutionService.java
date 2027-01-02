@@ -210,12 +210,16 @@ public class ManualResolutionService {
         if (!"PENDING_APPROVAL".equals(pendingProbe.status())) {
             throw ApiException.conflict("PROPOSAL_NOT_PENDING", "proposal is " + pendingProbe.status());
         }
+        if (pendingProbe.version() != expectedVersion) {
+            throw ApiException.conflict("VERSION_CONFLICT",
+                    "expected version " + expectedVersion + " but was " + pendingProbe.version());
+        }
         if (pendingProbe.makerId().equals(checker)) {
             throw ApiException.forbidden("SELF_APPROVAL_FORBIDDEN",
                     "checker must be different from maker (demo separation of duties only)");
         }
 
-        EvidenceSnapshot evidence = collectTerminalEvidenceForApproval(orderProbe, pendingProbe);
+        EvidenceSnapshot evidence = collectTerminalEvidenceForApproval(orderProbe);
         if (!sameSnapshot(pendingProbe, evidence)) {
             throw ApiException.conflict("CHANNEL_EVIDENCE_DRIFT",
                     "channel evidence no longer matches the proposal snapshot");
@@ -311,7 +315,7 @@ public class ManualResolutionService {
      * amount/txn/completedAt differences to {@link #sameSnapshot} so callers get
      * CHANNEL_EVIDENCE_DRIFT rather than INCONCLUSIVE when the channel answer changed.
      */
-    private EvidenceSnapshot collectTerminalEvidenceForApproval(TopupOrder order, Proposal proposal) {
+    private EvidenceSnapshot collectTerminalEvidenceForApproval(TopupOrder order) {
         ChannelEvidenceParser.Parsed parsed = channel.inquireStrict(order.channel(), order.merchantReference());
         Instant collectedAt = clock.instant();
         if (parsed.state() != InquiryState.SUCCEEDED && parsed.state() != InquiryState.FAILED) {

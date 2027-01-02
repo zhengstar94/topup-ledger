@@ -52,7 +52,6 @@ public class ChannelConfirmationService {
             throw new IllegalArgumentException("A confirmation must carry a terminal status");
         }
         Result result = tx.execute(st -> {
-            // Lock order is always: top-up order row first, then wallet row.
             Optional<TopupOrder> locked = orders.lockByReference(c.channel(), c.merchantReference());
             if (locked.isEmpty()) {
                 return Result.ORDER_NOT_FOUND;

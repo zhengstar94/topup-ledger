@@ -53,12 +53,8 @@ public final class ChannelEvidenceParser {
         Long amount = null;
         if (node.has("amount") && !node.get("amount").isNull()) {
             JsonNode amountNode = node.get("amount");
-            // Reject strings, decimals, and non-integral numeric JSON values (no coercion).
-            if (!amountNode.isNumber() || !amountNode.canConvertToLong() || amountNode.isFloatingPointNumber()) {
-                return inconclusive("AMOUNT_NOT_INTEGRAL");
-            }
-            // canConvertToLong still allows 1.0 in some Jackson versions; require integral number token.
-            if (!amountNode.isIntegralNumber()) {
+            // Reject strings, decimals (e.g. 1.0 in Jackson), and non-integral numeric JSON values (no coercion).
+            if (!amountNode.isIntegralNumber() || !amountNode.canConvertToLong()) {
                 return inconclusive("AMOUNT_NOT_INTEGRAL");
             }
             long value = amountNode.longValue();
@@ -84,12 +80,6 @@ public final class ChannelEvidenceParser {
     private static String textOrNull(JsonNode node, String field) {
         if (!node.has(field) || node.get(field).isNull()) {
             return null;
-        }
-        if (!node.get(field).isTextual() && !node.get(field).isNumber()) {
-            // channel/merchantReference/currency/txnId must be textual for strict evidence
-            if (!node.get(field).isTextual()) {
-                return null;
-            }
         }
         if (!node.get(field).isTextual()) {
             return null;

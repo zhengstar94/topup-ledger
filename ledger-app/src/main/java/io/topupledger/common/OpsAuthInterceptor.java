@@ -15,7 +15,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Minimal fail-closed Bearer token authentication and anti-spoofing identity binding for all
- * non-read-only {@code /api/ops/**} endpoints (Plan 2A). Read-only {@code GET}/{@code HEAD}/{@code OPTIONS}
+ * non-read-only {@code /api/ops/**} endpoints. Read-only {@code GET}/{@code HEAD}/{@code OPTIONS}
  * requests and {@code /console.html} remain accessible without credentials.
  */
 @Component
