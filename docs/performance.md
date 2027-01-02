@@ -23,6 +23,27 @@ not production SLA guarantees**.
 > channel-callback HMAC-SHA256 verification, and `/api/ops/**` operator Bearer authentication)
 > and does **not** assert speedup ratios.
 
+### Test conditions and evidence boundaries
+
+- **Runtime configuration (historical source defaults)**: Unless a specific section notes runtime
+  overrides, the archived benchmark commits define a same-host Docker stack with PostgreSQL 16.6
+  (image-default memory settings, `max_connections=300`, HikariCP max `16` for `ledger_app` and `8`
+  for `ledger_recon_app`) and a single-broker Kafka 3.9.0 instance (`RF=1`, so `acks=all` incurs no
+  cross-replica ISR replication latency). In those historical source defaults, `wallet-events` uses
+  `3` partitions, `@KafkaListener` leaves Spring Kafka `concurrency` unset (default `1`) with
+  `ack-mode: record`, and `outbox-delay` is `1s` (single batch per tick before Phase 1; bounded by
+  `outbox-max-batches-per-round: 100` and `outbox-max-round-duration: 2s` from Phase 1 onward, with
+  `batch-size: 50`).
+- **Sampling and pairing**: Each scenario ran 3 times per side. Sections 1–4 used sequential
+  non-alternating runs, so cross-window host variance can enter the observed delta (for example,
+  Section 4's 10k `+46.5%` gain coincided with lower Kafka ACK latency and cannot be attributed
+  solely to segmented write-back). Only the clean-environment Phase 2C 100k and long `SENT` prefix
+  retests and the Phase 3A experiment used 3 alternating pairs (`B → Opt`, `Opt → B`, `B → Opt`).
+- **Observability scope**: Host hardware specifications and container-level CPU, I/O, or PostgreSQL
+  wait-event profiling are not included in the archived measurement notes, so unexplained swings
+  (such as the Phase 3A 100k regression) are recorded as observed outcomes rather than attributed root
+  causes.
+
 ---
 
 ## 1. Reconciliation batch-write performance
