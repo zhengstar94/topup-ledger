@@ -31,7 +31,7 @@ public class ReversalController {
         return reversals.get(ClientIds.require(clientId), reversalId);
     }
 
-    /** Operator action. There is no authentication in this project; the path only marks intent. */
+    /** Operator write action protected by {@code OpsAuthInterceptor} static Bearer token authentication (ADR-14). */
     @PostMapping("/api/ops/reversals/{reversalId}/retry")
     public ReversalView retry(@PathVariable long reversalId) {
         return reversals.retry(reversalId);

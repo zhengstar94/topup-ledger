@@ -79,6 +79,37 @@ class ConsumerDbFaultRegressionTests {
             assertThatThrownBy(() -> recoverer.accept(probe, new RuntimeException("boom")))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("fail-closed recoverer");
+
+            // Strict JSON validation: non-integral fields and unknown eventType must return SKIPPED_INVALID
+            // and never write consumed_event or wallet_activity.
+            io.topupledger.activity.WalletActivityProjector projector =
+                    env.bean(io.topupledger.activity.WalletActivityProjector.class);
+            List<String> invalidPayloads = List.of(
+                    "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventSeq\":\"abc\",\"walletId\":1,"
+                            + "\"eventType\":\"TOPUP_SUCCEEDED\",\"businessId\":\"B1\","
+                            + "\"occurredAt\":\"2030-03-10T10:00:00Z\",\"payload\":{\"amount\":100,\"currency\":\"USD\"}}",
+                    "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventSeq\":null,\"walletId\":1,"
+                            + "\"eventType\":\"TOPUP_SUCCEEDED\",\"businessId\":\"B2\","
+                            + "\"occurredAt\":\"2030-03-10T10:00:00Z\",\"payload\":{\"amount\":100,\"currency\":\"USD\"}}",
+                    "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventSeq\":1,\"walletId\":\"bad\","
+                            + "\"eventType\":\"TOPUP_SUCCEEDED\",\"businessId\":\"B3\","
+                            + "\"occurredAt\":\"2030-03-10T10:00:00Z\",\"payload\":{\"amount\":100,\"currency\":\"USD\"}}",
+                    "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventSeq\":1,\"walletId\":1,"
+                            + "\"eventType\":\"TOPUP_SUCCEEDED\",\"businessId\":\"B4\","
+                            + "\"occurredAt\":\"2030-03-10T10:00:00Z\",\"payload\":{\"amount\":\"100\",\"currency\":\"USD\"}}",
+                    "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventSeq\":1,\"walletId\":1,"
+                            + "\"eventType\":\"TOPUP_SUCCEEDED\",\"businessId\":\"B5\","
+                            + "\"occurredAt\":\"2030-03-10T10:00:00Z\",\"payload\":{\"amount\":12.5,\"currency\":\"USD\"}}",
+                    "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventSeq\":1,\"walletId\":1,"
+                            + "\"eventType\":\"UNKNOWN_EVENT_TYPE\",\"businessId\":\"B6\","
+                            + "\"occurredAt\":\"2030-03-10T10:00:00Z\",\"payload\":{\"amount\":100,\"currency\":\"USD\"}}");
+            for (int i = 0; i < invalidPayloads.size(); i++) {
+                assertThat(projector.apply(invalidPayloads.get(i), env.topic(), 0, i))
+                        .as("invalid payload #" + i)
+                        .isEqualTo(io.topupledger.activity.WalletActivityProjector.Applied.SKIPPED_INVALID);
+            }
+            assertThat(env.db.count("SELECT COUNT(*) FROM consumed_event")).isZero();
+            assertThat(env.db.count("SELECT COUNT(*) FROM wallet_activity")).isZero();
         }
 
         assertThatThrownBy(() -> DrillEnv.start(Map.of(

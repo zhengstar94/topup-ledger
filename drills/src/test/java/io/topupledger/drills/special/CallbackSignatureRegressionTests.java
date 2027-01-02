@@ -75,9 +75,28 @@ class CallbackSignatureRegressionTests {
     @Order(1)
     void validSignedCallbackCreditsOnce() throws Exception {
         PendingTopup order = createPendingTopup(5_000L);
-        String rawJson = callbackJson(order.channel, order.merchantReference, "SUCCEEDED",
-                order.amount, "CH-VALID-1", env.clock.instant());
         long nowSec = Instant.now().getEpochSecond();
+
+        // Conflicting channelTxnId on a PENDING order with an existing channel_txn_id must record conflict and not post.
+        String conflictingJson = callbackJson(order.channel, order.merchantReference, "SUCCEEDED",
+                order.amount, "CH-CONFLICT-" + order.topupId, env.clock.instant());
+        RawResp conflictResp = sendRawCallback(conflictingJson, Map.of(
+                HEADER_TIMESTAMP, String.valueOf(nowSec),
+                HEADER_SIGNATURE, sign("POST", CALLBACK_PATH, String.valueOf(nowSec), conflictingJson, DEMO_SECRET)));
+        assertThat(conflictResp.status).isEqualTo(200);
+        assertThat(conflictResp.body.get("result").asText()).isEqualTo("CONFLICT_RECORDED");
+        assertThat(orderStatus(order.topupId)).isEqualTo("PENDING");
+        assertThat(env.api.balance(CLIENT, order.walletId)).isEqualTo(0L);
+        assertThat(ledgerTxCount(order.merchantReference)).isEqualTo(0L);
+        assertThat(env.db.row("SELECT channel_txn_id FROM topup_order WHERE id = ?", order.topupId)
+                .get("channel_txn_id")).isEqualTo(order.channelTxnId);
+        assertThat(env.db.count(
+                "SELECT COUNT(*) FROM exception_record WHERE business_id = ? "
+                        + "AND type = 'CHANNEL_CONFLICT' AND detail LIKE '%FIRST_CONFIRMATION_TXN_ID_CONFLICT%'",
+                order.merchantReference)).isEqualTo(1L);
+
+        String rawJson = callbackJson(order.channel, order.merchantReference, "SUCCEEDED",
+                order.amount, order.channelTxnId, env.clock.instant());
         String sig = sign("POST", CALLBACK_PATH, String.valueOf(nowSec), rawJson, DEMO_SECRET);
 
         RawResp resp = sendRawCallback(rawJson, Map.of(
@@ -256,7 +275,7 @@ class CallbackSignatureRegressionTests {
     void validDuplicateCallbackWithinWindowIsIdempotentAndPassesAudit() throws Exception {
         PendingTopup order = createPendingTopup(7_700L);
         String rawJson = callbackJson(order.channel, order.merchantReference, "SUCCEEDED",
-                order.amount, "CH-DUP-1", env.clock.instant());
+                order.amount, order.channelTxnId, env.clock.instant());
         long nowSec = Instant.now().getEpochSecond();
         Map<String, String> headers = Map.of(
                 HEADER_TIMESTAMP, String.valueOf(nowSec),
@@ -373,7 +392,8 @@ class CallbackSignatureRegressionTests {
         }
     }
 
-    private record PendingTopup(long walletId, long topupId, String channel, String merchantReference, long amount) {}
+    private record PendingTopup(long walletId, long topupId, String channel, String merchantReference,
+                                long amount, String channelTxnId) {}
 
     private PendingTopup createPendingTopup(long amount) {
         long walletId = env.api.createWallet(CLIENT);
@@ -383,7 +403,10 @@ class CallbackSignatureRegressionTests {
         long topupId = resp.body().get("topupId").asLong();
         String ref = resp.body().get("merchantReference").asText();
         assertThat(orderStatus(topupId)).isEqualTo("PENDING");
-        return new PendingTopup(walletId, topupId, channel, ref, amount);
+        String channelTxnId = (String) env.db.row(
+                "SELECT channel_txn_id FROM topup_order WHERE id = ?", topupId).get("channel_txn_id");
+        assertThat(channelTxnId).isNotBlank();
+        return new PendingTopup(walletId, topupId, channel, ref, amount, channelTxnId);
     }
 
     private String orderStatus(long topupId) {

@@ -125,7 +125,7 @@ public class OutboxRelay {
                 Thread.currentThread().interrupt();
                 flushSuccessBufferPreservingInterrupt(successBuffer, outcomes);
                 outcomes.add(failed(event, e));
-                continue;
+                break;
             } catch (Exception e) {
                 if (!successBuffer.isEmpty()) {
                     outcomes.addAll(flushSentSegment(successBuffer));

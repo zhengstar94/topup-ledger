@@ -66,6 +66,11 @@ public class ChannelConfirmationService {
                     recordConflict(order, c, "FIRST_CONFIRMATION_AMOUNT_MISMATCH");
                     return Result.CONFLICT_RECORDED;
                 }
+                if (order.channelTxnId() != null && c.channelTxnId() != null
+                        && !order.channelTxnId().isBlank() && !order.channelTxnId().equals(c.channelTxnId())) {
+                    recordConflict(order, c, "FIRST_CONFIRMATION_TXN_ID_CONFLICT");
+                    return Result.CONFLICT_RECORDED;
+                }
                 if (c.status() == TopupStatus.FAILED) {
                     orders.markFailed(order.topupId(), c.channelTxnId(), c.channelCompletedAt());
                     supersedePendingUnlessManual(order, c);

@@ -362,6 +362,52 @@ class OutboxPhase2bTests {
             kafkaField.set(relay, realKafka);
             pool.shutdownNow();
         }
+
+        // Verify early break on InterruptedException: when event #1 of a 3-event batch is interrupted,
+        // remaining events stay CLAIMED without extra publish() calls or extra attempt decrements.
+        env.db.owner().update("DELETE FROM outbox_event");
+        Instant now2 = env.clock.instant();
+        List<Long> batchIds = List.of(
+                insertPending("INT-BREAK-0", 0, now2.minusSeconds(1)),
+                insertPending("INT-BREAK-1", 0, now2.minusSeconds(1)),
+                insertPending("INT-BREAK-2", 0, now2.minusSeconds(1)));
+        InterruptOnNthSendKafka breakFirst = new InterruptOnNthSendKafka(
+                realKafka.getProducerFactory(), realKafka, 1);
+        kafkaField.set(relay, breakFirst);
+        ExecutorService pool2 = Executors.newSingleThreadExecutor();
+        AtomicReference<List<Outcome>> outcomes2Ref = new AtomicReference<>();
+        AtomicReference<Throwable> error2Ref = new AtomicReference<>();
+        AtomicReference<Boolean> interrupted2Flag = new AtomicReference<>();
+        try {
+            Future<?> future2 = pool2.submit(() -> {
+                try {
+                    outcomes2Ref.set(relay.runOnce());
+                    interrupted2Flag.set(Thread.currentThread().isInterrupted());
+                } catch (Throwable t) {
+                    error2Ref.set(t);
+                    interrupted2Flag.set(Thread.currentThread().isInterrupted());
+                }
+            });
+            assertThat(breakFirst.entered.await(20, TimeUnit.SECONDS)).isTrue();
+            assertThat(breakFirst.blockedThread).isNotNull();
+            breakFirst.blockedThread.interrupt();
+            future2.get(30, TimeUnit.SECONDS);
+            assertThat(error2Ref.get()).isNull();
+            assertThat(interrupted2Flag.get()).isTrue();
+            assertThat(breakFirst.count.get()).as("publish must not be called for remaining events").isEqualTo(1);
+            assertThat(outcomes2Ref.get()).hasSize(1);
+            assertThat(outcomes2Ref.get().get(0).result()).isEqualTo(Result.RETRY_SCHEDULED);
+            assertThat(row(batchIds.get(0)).get("status")).isEqualTo("PENDING");
+            assertThat(((Number) row(batchIds.get(0)).get("attempts")).intValue()).isEqualTo(1);
+            for (int i = 1; i < batchIds.size(); i++) {
+                Map<String, Object> r = row(batchIds.get(i));
+                assertThat(r.get("status")).as("untouched event " + i).isEqualTo("CLAIMED");
+                assertThat(((Number) r.get("attempts")).intValue()).as("attempts " + i).isEqualTo(1);
+            }
+        } finally {
+            kafkaField.set(relay, realKafka);
+            pool2.shutdownNow();
+        }
     }
 
     @Test

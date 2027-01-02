@@ -73,6 +73,23 @@ class ReconcileBatchRegressionTests {
     @Test
     @Order(1)
     void batchJudgmentsAssociateByMerchantReference() {
+        // SettlementFile strict amount validation: zero, negative, and overflowing sums must be MALFORMED_FILE.
+        LocalDate sampleDay = LocalDate.of(2030, 3, 10);
+        String header = "H|SETTLEMENT|CH-VAL|" + sampleDay + "|rev-1\n";
+        var zeroAmt = io.topupledger.reconciliation.SettlementFile.parse(
+                header + "D|REF-0|TX-0|0|USD|2030-03-10T10:00:00Z\nT|1|0", "CH-VAL", sampleDay);
+        assertThat(zeroAmt.rejectReason()).startsWith("MALFORMED_FILE:");
+        var negAmt = io.topupledger.reconciliation.SettlementFile.parse(
+                header + "D|REF-N|TX-N|-50|USD|2030-03-10T10:00:00Z\nT|1|-50", "CH-VAL", sampleDay);
+        assertThat(negAmt.rejectReason()).startsWith("MALFORMED_FILE:");
+        var overflowAmt = io.topupledger.reconciliation.SettlementFile.parse(
+                header
+                        + "D|REF-1|TX-1|" + Long.MAX_VALUE + "|USD|2030-03-10T10:00:00Z\n"
+                        + "D|REF-2|TX-2|1|USD|2030-03-10T10:01:00Z\n"
+                        + "T|2|" + Long.MAX_VALUE,
+                "CH-VAL", sampleDay);
+        assertThat(overflowAmt.rejectReason()).startsWith("MALFORMED_FILE:");
+
         String channel = env.newChannel();
         LocalDate day = freshDay(1);
         long wallet = env.api.createWallet(CLIENT);

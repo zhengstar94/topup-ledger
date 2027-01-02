@@ -51,14 +51,19 @@ public record SettlementFile(String revision, Long manifestCount, Long manifestT
             }
             manifestCount = Long.parseLong(trailer[1]);
             manifestTotal = Long.parseLong(trailer[2]);
+            long total = 0L;
             for (int i = 1; i < rows.length - 1; i++) {
                 String[] f = rows[i].split("\\|", -1);
                 if (f.length != 6 || !"D".equals(f[0]) || f[1].isBlank()) {
                     throw new IllegalArgumentException("malformed data line " + (i + 1));
                 }
-                lines.add(new Line(i + 1, f[1], f[2], Long.parseLong(f[3]), f[4], Instant.parse(f[5]), rows[i]));
+                long amount = Long.parseLong(f[3]);
+                if (amount <= 0) {
+                    throw new IllegalArgumentException("non-positive amount on line " + (i + 1) + ": " + amount);
+                }
+                total = Math.addExact(total, amount);
+                lines.add(new Line(i + 1, f[1], f[2], amount, f[4], Instant.parse(f[5]), rows[i]));
             }
-            long total = lines.stream().mapToLong(Line::amount).sum();
             if (manifestCount != lines.size()) {
                 problem = "MANIFEST_COUNT_MISMATCH: manifest says " + manifestCount + " records, file has "
                         + lines.size();

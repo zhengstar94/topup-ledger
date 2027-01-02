@@ -43,26 +43,27 @@ public class WalletActivityProjector {
         long amount;
         String currency;
         Instant occurredAt;
+        long delta;
         try {
             JsonNode node = mapper.readTree(value);
             eventId = UUID.fromString(node.required("eventId").asText());
-            eventSeq = node.required("eventSeq").asLong();
-            walletId = node.required("walletId").asLong();
+            eventSeq = requireIntegralLong(node.required("eventSeq"), "eventSeq");
+            walletId = requireIntegralLong(node.required("walletId"), "walletId");
             eventType = node.required("eventType").asText();
             businessId = node.required("businessId").asText();
             occurredAt = Instant.parse(node.required("occurredAt").asText());
-            amount = node.required("payload").required("amount").asLong();
+            amount = requireIntegralLong(node.required("payload").required("amount"), "payload.amount");
             currency = node.required("payload").required("currency").asText();
+            delta = switch (eventType) {
+                case "TOPUP_SUCCEEDED", "TRANSFER_IN" -> amount;
+                case "TOPUP_REVERSED", "TRANSFER_OUT" -> -amount;
+                default -> throw new IllegalArgumentException("Unknown eventType: " + eventType);
+            };
         } catch (Exception e) {
             // A record that is not one of our events can never become valid; skip it instead of blocking.
             log.warn("Skipping unreadable record {}-{}@{}: {}", topic, partition, offset, e.toString());
             return Applied.SKIPPED_INVALID;
         }
-        long delta = switch (eventType) {
-            case "TOPUP_SUCCEEDED", "TRANSFER_IN" -> amount;
-            case "TOPUP_REVERSED", "TRANSFER_OUT" -> -amount;
-            default -> 0;
-        };
         Instant now = clock.instant();
         Integer deliveries = jdbc.queryForObject(
                 """
@@ -85,5 +86,12 @@ public class WalletActivityProjector {
                 eventId, eventSeq, walletId, eventType, businessId, delta, currency, Times.odt(occurredAt),
                 Times.odt(now));
         return Applied.RECORDED;
+    }
+
+    private static long requireIntegralLong(JsonNode node, String field) {
+        if (node == null || !node.isIntegralNumber() || !node.canConvertToLong()) {
+            throw new IllegalArgumentException("Field '" + field + "' must be an integral number");
+        }
+        return node.longValue();
     }
 }

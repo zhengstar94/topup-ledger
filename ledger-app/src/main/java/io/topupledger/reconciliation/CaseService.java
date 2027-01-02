@@ -101,7 +101,11 @@ public class CaseService {
         this.tx = new TransactionTemplate(txManager);
     }
 
-    /** X-Operator-Id only tells demo operators apart to show separation of duties. It is not authentication. */
+    /**
+     * Validates operator identifier format. On HTTP write endpoints, {@code OpsAuthInterceptor} derives the
+     * trusted operator identity from the Bearer token and treats {@code X-Operator-Id} only as an optional
+     * consistency header (ADR-14).
+     */
     public static String requireOperator(String operatorId) {
         if (operatorId == null || !OPERATOR.matcher(operatorId.trim()).matches()) {
             throw ApiException.badRequest("INVALID_OPERATOR_ID",

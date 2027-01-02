@@ -634,5 +634,5 @@ after draining the `20,000` new `PENDING` rows (`id 100001..120000`, 1:1 `event_
 - **Decision**: **Not merged.** Local async publish gains did not stably translate into sustained
   100k end-to-end throughput under the tested single-host conditions, and the exact root cause of
   the 100k reversal was not established. The experiment was archived separately and is **not** part
-  of the public version's CI results or published performance figures; `main` remains at Phase 2C
-  (`87` CI checks).
+  of the public version's CI results or published performance figures; `main` remained at Phase 2C
+  (`87` CI checks at that baseline).
