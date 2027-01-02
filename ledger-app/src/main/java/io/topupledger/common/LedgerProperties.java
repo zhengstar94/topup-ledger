@@ -1,12 +1,19 @@
 package io.topupledger.common;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "ledger")
 public record LedgerProperties(
         String currency,
         String callbackUrl,
+        CallbackSignature callbackSignature,
+        OpsAuth opsAuth,
         Channel channel,
         Idempotency idempotency,
         Topup topup,
@@ -14,6 +21,72 @@ public record LedgerProperties(
         Kafka kafka,
         Outbox outbox,
         FaultInjection faultInjection) {
+
+    public LedgerProperties {
+        if (callbackSignature == null) {
+            throw new IllegalArgumentException("ledger.callback-signature must be configured");
+        }
+        if (opsAuth == null) {
+            throw new IllegalArgumentException("ledger.ops-auth must be configured");
+        }
+    }
+
+    public record CallbackSignature(boolean enabled, String secret, Duration maxSkew) {
+
+        public static final int MIN_SECRET_BYTES = 16;
+
+        public CallbackSignature {
+            if (enabled) {
+                if (secret == null || secret.isBlank()
+                        || secret.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
+                    throw new IllegalArgumentException(
+                            "ledger.callback-signature.secret must be non-blank and at least "
+                                    + MIN_SECRET_BYTES
+                                    + " UTF-8 bytes when callback signature verification is enabled");
+                }
+                if (maxSkew == null || maxSkew.isZero() || maxSkew.isNegative()) {
+                    throw new IllegalArgumentException(
+                            "ledger.callback-signature.max-skew must be > 0 when callback signature verification is enabled");
+                }
+            }
+        }
+    }
+
+    public record OpsAuth(boolean enabled, Map<String, String> tokens) {
+
+        public static final int MIN_TOKEN_BYTES = 16;
+        private static final Pattern OPERATOR_ID_PATTERN =
+                Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$");
+
+        public OpsAuth {
+            tokens = tokens == null ? Map.of() : Map.copyOf(tokens);
+            if (enabled) {
+                if (tokens.isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "ledger.ops-auth.tokens must not be empty when ops-auth is enabled");
+                }
+                Set<String> seenTokens = new HashSet<>();
+                for (Map.Entry<String, String> entry : tokens.entrySet()) {
+                    String operatorId = entry.getKey();
+                    String token = entry.getValue();
+                    if (operatorId == null || !OPERATOR_ID_PATTERN.matcher(operatorId).matches()) {
+                        throw new IllegalArgumentException(
+                                "ledger.ops-auth.tokens contains invalid operatorId: " + operatorId);
+                    }
+                    if (token == null || token.isBlank()
+                            || token.getBytes(StandardCharsets.UTF_8).length < MIN_TOKEN_BYTES) {
+                        throw new IllegalArgumentException(
+                                "ledger.ops-auth.tokens[" + operatorId + "] must be non-blank and at least "
+                                        + MIN_TOKEN_BYTES + " UTF-8 bytes");
+                    }
+                    if (!seenTokens.add(token)) {
+                        throw new IllegalArgumentException(
+                                "ledger.ops-auth.tokens maps the same token to multiple distinct operatorIds");
+                    }
+                }
+            }
+        }
+    }
 
     public record Channel(String baseUrl, Duration connectTimeout, Duration readTimeout) {}
 

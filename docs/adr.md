@@ -17,6 +17,8 @@ problem each decision addresses, what was chosen, why, and what cost was accepte
 | [ADR-10](#adr-10-two-state-lines-maker-checker-and-fact-changes) | Two state lines, maker-checker, and stale proposals |
 | [ADR-11](#adr-11-backlog-metrics-and-decoupling-posting-from-kafka) | Backlog metrics and decoupling posting from Kafka |
 | [ADR-12](#adr-12-single-file-read-only-console) | Single-file read-only demonstration console |
+| [ADR-13](#adr-13-channel-callback-hmac-sha256-verification-and-transport-clock-decoupling) | Channel callback HMAC-SHA256 verification and transport clock decoupling |
+| [ADR-14](#adr-14-minimal-operator-bearer-authentication-and-identity-binding-for-ops-write-endpoints) | Minimal operator Bearer authentication and identity binding for ops write endpoints |
 
 ## ADR-1 Modular monolith
 
@@ -201,3 +203,48 @@ problem each decision addresses, what was chosen, why, and what cost was accepte
   `public` before and after reading the page and all its endpoints to assert zero mutations.
 - **Trade-off**: Case actions require calling the HTTP API directly ([openapi.yaml](openapi.yaml)),
   and the console refreshes only on demand.
+
+## ADR-13 Channel callback HMAC-SHA256 verification and transport clock decoupling
+
+- **Problem**: `POST /api/channel-callbacks/topups` triggers wallet crediting on `SUCCEEDED`
+  confirmations. Accepting unverified callbacks allows any caller that can reach port 8080 to forge
+  or tamper with channel confirmations. At the same time, drills advance `ledger-app`'s injected
+  business `Clock` by hours or days while `channel-sim` runs as an independent HTTP process on real
+  wall time.
+- **Decision**: Require `X-Channel-Timestamp` (strict decimal UTC epoch seconds) and
+  `X-Channel-Signature` (`v1=<64-lowercase-hex>`) on `POST /api/channel-callbacks/topups`. Sign and
+  verify HMAC-SHA256 over the exact raw UTF-8 HTTP request body bytes before JSON deserialization:
+  `v1\n<METHOD>\n<PATH>\n<X-Channel-Timestamp>\n<raw-utf8-body>`. Enforce a fail-closed time window
+  (default `±300s`) using an independent UTC transport wall clock (`Clock.systemUTC()`), never the
+  injected mutable business `Clock`, and compare digests with `MessageDigest.isEqual`. Reject startup
+  if verification/signing is enabled with a blank/short (`<16` UTF-8 bytes) secret or `maxSkew <= 0`.
+- **Why**: Verifying exact raw bytes prevents JSON parser-differential bypasses; decoupling the
+  transport clock from the mutable business clock keeps all 53 milestone drills unaffected while
+  enforcing real replay-window bounds; startup validation fails fast on misconfiguration.
+- **Trade-off**: HMAC + time window bounds the replay window rather than eliminating in-window
+  duplicates (which remain absorbed by `ChannelConfirmationService` `DUPLICATE_NOOP`, terminal
+  immutability, and `ledger_transaction UNIQUE(type, business_id)`). Key management uses an
+  environment variable with a demo-only local default (no KMS or key rotation yet).
+
+## ADR-14 Minimal operator Bearer authentication and identity binding for ops write endpoints
+
+- **Problem**: Maker-Checker separation (`ManualResolutionController`, `CaseController`) previously
+  trusted a client-supplied `X-Operator-Id` header, allowing any caller to forge another operator's
+  identity to self-approve proposals or invoke state-changing `/api/ops/**` write actions without
+  credentials.
+- **Decision (Plan 2A)**: Protect all non-read-only `/api/ops/**` endpoints (`POST`/`PUT`/`PATCH`/`DELETE`)
+  with a lightweight Spring MVC `HandlerInterceptor` (`OpsAuthInterceptor`) backed by a static
+  `Map<operatorId, token>` (`ledger.ops-auth.tokens`), using constant-time `MessageDigest.isEqual`
+  comparison across all configured tokens. Reject missing/non-Bearer headers with `401 OPS_AUTH_REQUIRED`
+  and invalid tokens with `401 OPS_AUTH_INVALID`. Bind the server-derived `authenticatedOperatorId`
+  onto the request so `ManualResolutionController` and `CaseController` never trust client-supplied
+  `X-Operator-Id`, rejecting any mismatched `X-Operator-Id` with `403 OPERATOR_IDENTITY_MISMATCH`.
+  Reject startup fail-closed if `tokens` is empty, has invalid `operatorId` syntax, has tokens under
+  16 UTF-8 bytes, or maps the same token to multiple operators. Keep read-only `GET /api/ops/**`
+  and `/console.html` public (ADR-12).
+- **Why**: Enforces authentic four-eyes identity binding and protects every operator write surface
+  without introducing Spring Security, OAuth2/OIDC, Keycloak, or Flyway schema migrations, while
+  preserving zero-login local inspection via the read-only console (`m7-01`).
+- **Trade-off**: Static Bearer tokens demonstrate identity binding and anti-spoofing only—they do
+  not provide production IAM, RBAC, token expiration/rotation, or KMS integration, and `GET /api/ops/**`
+  remains unauthenticated on the local loopback binding.

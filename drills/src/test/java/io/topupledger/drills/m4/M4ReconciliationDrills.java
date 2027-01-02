@@ -213,7 +213,9 @@ class M4ReconciliationDrills extends M4Base {
         report.step("Tracking: close one difference with a note; the judgment itself is unchanged");
         long id = ((Number) judgment(batch, missingAtChannel).get("id")).longValue();
         Resp t = env.api.http().send("PUT", OPS + "/judgments/" + id + "/tracking",
-                Map.of("X-Client-Id", CLIENT), Map.of("status", "CLOSED", "note", "raised with the channel"));
+                Map.of("X-Client-Id", CLIENT, "Authorization",
+                        io.topupledger.drills.support.DrillConfig.opsBearer("operator-a")),
+                Map.of("status", "CLOSED", "note", "raised with the channel"));
         assertThat(t.status()).isEqualTo(200);
         assertThat(judgment(batch, missingAtChannel)).containsEntry("tracking_status", "CLOSED")
                 .containsEntry("judgment_type", "CHANNEL_RECORD_MISSING");

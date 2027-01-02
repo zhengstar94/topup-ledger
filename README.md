@@ -108,7 +108,7 @@ curl -fsS "http://localhost:8080/api/ops/trace/${MERCHANT_REF}" -H 'X-Client-Id:
 
 ## Further reading
 
-CI runs 103 automated correctness checks against real PostgreSQL and Kafka (`.github/workflows/drill.yml`). Architecture, trade-offs, verification evidence, and separate performance experiments live in `docs/`:
+CI runs 117 automated correctness checks against real PostgreSQL and Kafka (`.github/workflows/drill.yml`). Architecture, trade-offs, verification evidence, and separate performance experiments live in `docs/`:
 
 - [Architecture](docs/architecture.md) & [Data model](docs/data-model.md)
 - [State diagrams](docs/state-diagrams.md) & [Reconciliation judgment matrix](docs/reconciliation-matrix.md)

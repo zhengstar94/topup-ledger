@@ -19,6 +19,10 @@ sim:
   hold-timeout: 30s
   drop-hold: 5s
   delay: 2s
+  callback-signature:
+    enabled: ${LEDGER_CALLBACK_SIGNATURE_ENABLED:true}
+    # DEMO-ONLY local default (>= 16 UTF-8 bytes). Must match ledger-app LEDGER_CALLBACK_HMAC_SECRET.
+    secret: ${LEDGER_CALLBACK_HMAC_SECRET:local-demo-callback-hmac-secret-do-not-use-in-prod}
 
 ---
 spring:

@@ -89,6 +89,18 @@ jobs:
         id: manual_resolution
         run: ./scripts/manual-resolution-regression.sh
 
+      # Lightweight Stage 1 external channel callback HMAC-SHA256 verification suite; independent of the 53 drills and prior specials.
+      # Not continue-on-error: must parse Surefire XML uniquely and report EXECUTED=8 PASSED=8 SKIPPED=0 FAILURES=0 ERRORS=0 RESULT=PASS.
+      - name: Run callback-signature regressions (scripts/callback-signature-regression.sh)
+        id: callback_signature
+        run: ./scripts/callback-signature-regression.sh
+
+      # Lightweight Stage 2 /api/ops/** operator Bearer auth & identity-binding suite; independent of the 53 drills and prior specials.
+      # Not continue-on-error: must parse Surefire XML uniquely and report EXECUTED=6 PASSED=6 SKIPPED=0 FAILURES=0 ERRORS=0 RESULT=PASS.
+      - name: Run ops-auth regressions (scripts/ops-auth-regression.sh)
+        id: ops_auth
+        run: ./scripts/ops-auth-regression.sh
+
       # Everything below runs whether the steps above passed or failed. `if: always()` does not change
       # the job result: a failed step above keeps the job failed.
       - name: Collect container logs
@@ -133,6 +145,8 @@ jobs:
           CONSUMER_DBFAULT_OUTCOME: ${{ steps.consumer_dbfault.outcome }}
           DEADLOCK_OUTCOME: ${{ steps.deadlock.outcome }}
           MANUAL_RESOLUTION_OUTCOME: ${{ steps.manual_resolution.outcome }}
+          CALLBACK_SIGNATURE_OUTCOME: ${{ steps.callback_signature.outcome }}
+          OPS_AUTH_OUTCOME: ${{ steps.ops_auth.outcome }}
         run: |
           {
             echo "### Drill run"
@@ -146,6 +160,8 @@ jobs:
             echo "- scripts/consumer-dbfault-regression.sh: ${CONSUMER_DBFAULT_OUTCOME}"
             echo "- scripts/deadlock-regression.sh: ${DEADLOCK_OUTCOME}"
             echo "- scripts/manual-resolution-regression.sh: ${MANUAL_RESOLUTION_OUTCOME}"
+            echo "- scripts/callback-signature-regression.sh: ${CALLBACK_SIGNATURE_OUTCOME}"
+            echo "- scripts/ops-auth-regression.sh: ${OPS_AUTH_OUTCOME}"
             if [ -f drill-results/special-regression/summary.txt ]; then
               echo
               echo 'special-regression summary:'
@@ -218,6 +234,24 @@ jobs:
             else
               echo "- drill-results/manual-resolution-regression/summary.txt: not produced"
             fi
+            if [ -f drill-results/callback-signature-regression/summary.txt ]; then
+              echo
+              echo 'callback-signature-regression summary:'
+              echo '```'
+              cat drill-results/callback-signature-regression/summary.txt
+              echo '```'
+            else
+              echo "- drill-results/callback-signature-regression/summary.txt: not produced"
+            fi
+            if [ -f drill-results/ops-auth-regression/summary.txt ]; then
+              echo
+              echo 'ops-auth-regression summary:'
+              echo '```'
+              cat drill-results/ops-auth-regression/summary.txt
+              echo '```'
+            else
+              echo "- drill-results/ops-auth-regression/summary.txt: not produced"
+            fi
             if [ -f drill-results/summary.txt ]; then
               echo
               echo 'drill summary:'
@@ -251,8 +285,8 @@ jobs:
             fi
           }
 
-          if [ "${UP_OUTCOME}" != "success" ] || [ "${DRILL_OUTCOME}" != "success" ] || [ "${SPECIAL_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE1_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2A_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2B_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2C_OUTCOME}" != "success" ] || [ "${CONSUMER_DBFAULT_OUTCOME}" != "success" ] || [ "${DEADLOCK_OUTCOME}" != "success" ] || [ "${MANUAL_RESOLUTION_OUTCOME}" != "success" ]; then
-            echo "::error::up.sh=${UP_OUTCOME}, drill.sh=${DRILL_OUTCOME}, reconcile-batch-regression.sh=${SPECIAL_OUTCOME}, outbox-phase1-regression.sh=${OUTBOX_PHASE1_OUTCOME}, outbox-phase2a-regression.sh=${OUTBOX_PHASE2A_OUTCOME}, outbox-phase2b-regression.sh=${OUTBOX_PHASE2B_OUTCOME}, outbox-phase2c-regression.sh=${OUTBOX_PHASE2C_OUTCOME}, consumer-dbfault-regression.sh=${CONSUMER_DBFAULT_OUTCOME}, deadlock-regression.sh=${DEADLOCK_OUTCOME}, manual-resolution-regression.sh=${MANUAL_RESOLUTION_OUTCOME}"
+          if [ "${UP_OUTCOME}" != "success" ] || [ "${DRILL_OUTCOME}" != "success" ] || [ "${SPECIAL_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE1_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2A_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2B_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2C_OUTCOME}" != "success" ] || [ "${CONSUMER_DBFAULT_OUTCOME}" != "success" ] || [ "${DEADLOCK_OUTCOME}" != "success" ] || [ "${MANUAL_RESOLUTION_OUTCOME}" != "success" ] || [ "${CALLBACK_SIGNATURE_OUTCOME}" != "success" ] || [ "${OPS_AUTH_OUTCOME}" != "success" ]; then
+            echo "::error::up.sh=${UP_OUTCOME}, drill.sh=${DRILL_OUTCOME}, reconcile-batch-regression.sh=${SPECIAL_OUTCOME}, outbox-phase1-regression.sh=${OUTBOX_PHASE1_OUTCOME}, outbox-phase2a-regression.sh=${OUTBOX_PHASE2A_OUTCOME}, outbox-phase2b-regression.sh=${OUTBOX_PHASE2B_OUTCOME}, outbox-phase2c-regression.sh=${OUTBOX_PHASE2C_OUTCOME}, consumer-dbfault-regression.sh=${CONSUMER_DBFAULT_OUTCOME}, deadlock-regression.sh=${DEADLOCK_OUTCOME}, manual-resolution-regression.sh=${MANUAL_RESOLUTION_OUTCOME}, callback-signature-regression.sh=${CALLBACK_SIGNATURE_OUTCOME}, ops-auth-regression.sh=${OPS_AUTH_OUTCOME}"
             exit 1
           fi
 
@@ -309,6 +343,20 @@ jobs:
           require_exact_once drill-results/manual-resolution-regression/summary.txt FAILURES 0
           require_exact_once drill-results/manual-resolution-regression/summary.txt ERRORS 0
           require_exact_once drill-results/manual-resolution-regression/summary.txt RESULT PASS
+
+          require_exact_once drill-results/callback-signature-regression/summary.txt EXECUTED 8
+          require_exact_once drill-results/callback-signature-regression/summary.txt PASSED 8
+          require_exact_once drill-results/callback-signature-regression/summary.txt SKIPPED 0
+          require_exact_once drill-results/callback-signature-regression/summary.txt FAILURES 0
+          require_exact_once drill-results/callback-signature-regression/summary.txt ERRORS 0
+          require_exact_once drill-results/callback-signature-regression/summary.txt RESULT PASS
+
+          require_exact_once drill-results/ops-auth-regression/summary.txt EXECUTED 6
+          require_exact_once drill-results/ops-auth-regression/summary.txt PASSED 6
+          require_exact_once drill-results/ops-auth-regression/summary.txt SKIPPED 0
+          require_exact_once drill-results/ops-auth-regression/summary.txt FAILURES 0
+          require_exact_once drill-results/ops-auth-regression/summary.txt ERRORS 0
+          require_exact_once drill-results/ops-auth-regression/summary.txt RESULT PASS
 
           if ! grep -q "RESULT: PASS" drill-results/summary.txt 2>/dev/null; then
             echo "::error::drill-results/summary.txt does not report RESULT: PASS"

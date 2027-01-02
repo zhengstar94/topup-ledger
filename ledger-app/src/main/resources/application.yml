@@ -51,6 +51,21 @@ ledger:
     hikari:
       maximum-pool-size: 8
   callback-url: ${LEDGER_CALLBACK_URL:http://localhost:8080/api/channel-callbacks/topups}
+  callback-signature:
+    enabled: ${LEDGER_CALLBACK_SIGNATURE_ENABLED:true}
+    # DEMO-ONLY local default (>= 16 UTF-8 bytes). Override via LEDGER_CALLBACK_HMAC_SECRET outside local demos.
+    secret: ${LEDGER_CALLBACK_HMAC_SECRET:local-demo-callback-hmac-secret-do-not-use-in-prod}
+    max-skew: ${LEDGER_CALLBACK_SIGNATURE_MAX_SKEW:300s}
+  ops-auth:
+    enabled: ${LEDGER_OPS_AUTH_ENABLED:true}
+    # DEMO-ONLY static operator Bearer tokens (>= 16 UTF-8 bytes each). Never reuse outside local demos.
+    tokens:
+      operator-a: ${LEDGER_OPS_TOKEN_OPERATOR_A:local-demo-ops-token-operator-a-0001}
+      operator-b: ${LEDGER_OPS_TOKEN_OPERATOR_B:local-demo-ops-token-operator-b-0002}
+      operator-c: ${LEDGER_OPS_TOKEN_OPERATOR_C:local-demo-ops-token-operator-c-0006}
+      maker-alice: ${LEDGER_OPS_TOKEN_MAKER_ALICE:local-demo-ops-token-maker-alice-0003}
+      checker-bob: ${LEDGER_OPS_TOKEN_CHECKER_BOB:local-demo-ops-token-checker-bob-0004}
+      checker-carol: ${LEDGER_OPS_TOKEN_CHECKER_CAROL:local-demo-ops-token-checker-carol-0005}
   channel:
     base-url: ${CHANNEL_BASE_URL:http://localhost:8090}
     connect-timeout: 2s

@@ -53,6 +53,8 @@ services:
       target: channel-sim
     environment:
       SIM_PORT: "8090"
+      LEDGER_CALLBACK_SIGNATURE_ENABLED: ${LEDGER_CALLBACK_SIGNATURE_ENABLED:-true}
+      LEDGER_CALLBACK_HMAC_SECRET: ${LEDGER_CALLBACK_HMAC_SECRET:-local-demo-callback-hmac-secret-do-not-use-in-prod}
     ports:
       - "127.0.0.1:8090:8090"
     healthcheck:
@@ -71,6 +73,16 @@ services:
       CHANNEL_BASE_URL: http://channel-sim:8090
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       LEDGER_CALLBACK_URL: http://app:8080/api/channel-callbacks/topups
+      LEDGER_CALLBACK_SIGNATURE_ENABLED: ${LEDGER_CALLBACK_SIGNATURE_ENABLED:-true}
+      LEDGER_CALLBACK_HMAC_SECRET: ${LEDGER_CALLBACK_HMAC_SECRET:-local-demo-callback-hmac-secret-do-not-use-in-prod}
+      LEDGER_CALLBACK_SIGNATURE_MAX_SKEW: ${LEDGER_CALLBACK_SIGNATURE_MAX_SKEW:-300s}
+      LEDGER_OPS_AUTH_ENABLED: ${LEDGER_OPS_AUTH_ENABLED:-true}
+      LEDGER_OPS_TOKEN_OPERATOR_A: ${LEDGER_OPS_TOKEN_OPERATOR_A:-local-demo-ops-token-operator-a-0001}
+      LEDGER_OPS_TOKEN_OPERATOR_B: ${LEDGER_OPS_TOKEN_OPERATOR_B:-local-demo-ops-token-operator-b-0002}
+      LEDGER_OPS_TOKEN_OPERATOR_C: ${LEDGER_OPS_TOKEN_OPERATOR_C:-local-demo-ops-token-operator-c-0006}
+      LEDGER_OPS_TOKEN_MAKER_ALICE: ${LEDGER_OPS_TOKEN_MAKER_ALICE:-local-demo-ops-token-maker-alice-0003}
+      LEDGER_OPS_TOKEN_CHECKER_BOB: ${LEDGER_OPS_TOKEN_CHECKER_BOB:-local-demo-ops-token-checker-bob-0004}
+      LEDGER_OPS_TOKEN_CHECKER_CAROL: ${LEDGER_OPS_TOKEN_CHECKER_CAROL:-local-demo-ops-token-checker-carol-0005}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -101,6 +113,16 @@ services:
       # M6 stops and starts the real Kafka broker container through the Docker socket mounted below.
       DRILL_KAFKA_CONTAINER: ${DRILL_KAFKA_CONTAINER:-}
       DRILL_DOCKER_SOCKET: /var/run/docker.sock
+      LEDGER_CALLBACK_SIGNATURE_ENABLED: ${LEDGER_CALLBACK_SIGNATURE_ENABLED:-true}
+      LEDGER_CALLBACK_HMAC_SECRET: ${LEDGER_CALLBACK_HMAC_SECRET:-local-demo-callback-hmac-secret-do-not-use-in-prod}
+      LEDGER_CALLBACK_SIGNATURE_MAX_SKEW: ${LEDGER_CALLBACK_SIGNATURE_MAX_SKEW:-300s}
+      LEDGER_OPS_AUTH_ENABLED: ${LEDGER_OPS_AUTH_ENABLED:-true}
+      LEDGER_OPS_TOKEN_OPERATOR_A: ${LEDGER_OPS_TOKEN_OPERATOR_A:-local-demo-ops-token-operator-a-0001}
+      LEDGER_OPS_TOKEN_OPERATOR_B: ${LEDGER_OPS_TOKEN_OPERATOR_B:-local-demo-ops-token-operator-b-0002}
+      LEDGER_OPS_TOKEN_OPERATOR_C: ${LEDGER_OPS_TOKEN_OPERATOR_C:-local-demo-ops-token-operator-c-0006}
+      LEDGER_OPS_TOKEN_MAKER_ALICE: ${LEDGER_OPS_TOKEN_MAKER_ALICE:-local-demo-ops-token-maker-alice-0003}
+      LEDGER_OPS_TOKEN_CHECKER_BOB: ${LEDGER_OPS_TOKEN_CHECKER_BOB:-local-demo-ops-token-checker-bob-0004}
+      LEDGER_OPS_TOKEN_CHECKER_CAROL: ${LEDGER_OPS_TOKEN_CHECKER_CAROL:-local-demo-ops-token-checker-carol-0005}
       TZ: UTC
     volumes:
       - .:/workspace:ro

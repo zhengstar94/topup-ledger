@@ -198,6 +198,8 @@ paths:
       tags: [reversals]
       summary: Operator retry of a reversal waiting for funds
       description: Idempotent. Re-checks the balance under lock; reverses once if it is enough.
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/ReversalId'
       responses:
@@ -206,6 +208,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Reversal' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
   /api/transfers:
     post:
@@ -259,7 +263,22 @@ paths:
     post:
       tags: [channel]
       summary: Channel confirmation of a top-up
-      description: Demo environment only; does not verify channel identity or request signatures.
+      description: >
+        Verifies inbound channel callbacks fail-closed using HMAC-SHA256 over the exact raw UTF-8
+        HTTP request body (`v1\n<METHOD>\n<PATH>\n<X-Channel-Timestamp>\n<raw-utf8-body>`) and an
+        independent UTC transport wall-clock window (default ±300s). In-window duplicate deliveries
+        are absorbed by business idempotency (`DUPLICATE_NOOP`).
+      parameters:
+        - name: X-Channel-Timestamp
+          in: header
+          required: true
+          description: Strict decimal UTC epoch seconds integer (no whitespace).
+          schema: { type: string, pattern: '^[0-9]+$' }
+        - name: X-Channel-Signature
+          in: header
+          required: true
+          description: Lowercase hex HMAC-SHA256 signature in format `v1=<64-hex>`.
+          schema: { type: string, pattern: '^v1=[0-9a-f]{64}$' }
       requestBody:
         required: true
         content:
@@ -286,6 +305,11 @@ paths:
                     type: string
                     enum: [APPLIED_SUCCEEDED, APPLIED_FAILED, DUPLICATE_NOOP, CONFLICT_RECORDED]
         '400': { $ref: '#/components/responses/Error' }
+        '401':
+          description: Missing, invalid, or out-of-window callback signature (`CALLBACK_SIGNATURE_MISSING`, `CALLBACK_SIGNATURE_INVALID`, `CALLBACK_TIMESTAMP_OUT_OF_WINDOW`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '404': { $ref: '#/components/responses/Error' }
   /api/ops/outbox:
     get:
@@ -312,6 +336,8 @@ paths:
       tags: [ops-outbox]
       summary: Replay an event that ran out of automatic attempts
       description: Only NEEDS_MANUAL_REPLAY events. The event keeps its event ID.
+      security:
+        - BearerAuth: []
       parameters:
         - name: eventId
           in: path
@@ -323,6 +349,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OutboxEvent' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /api/ops/reconciliation/batches:
@@ -334,6 +362,8 @@ paths:
         every (channel, merchantReference). A file that was already imported returns its batch
         with 200. A file failing the manifest check is stored as a REJECTED batch without judgments.
         A different valid file for the same day supersedes the previous batch.
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/ClientId'
       requestBody:
@@ -358,6 +388,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ImportResult' }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
     get:
@@ -422,6 +454,8 @@ paths:
         internal order that the batch's settlement day owns by the current facts and that has no
         judgment in the batch yet (an order moved here from another day by a late confirmation).
         Never creates a batch. Superseded and rejected batches are refused.
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/ClientId'
         - $ref: '#/components/parameters/BatchId'
@@ -431,6 +465,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RejudgeResult' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /api/ops/reconciliation/judgments/{judgmentId}:
@@ -454,6 +490,8 @@ paths:
       description: >
         Legacy judgment tracking marker only. Does not change the judgment, the ledger or the case status. Refused
         with 409 CASE_IN_MANUAL_HANDLING once the difference's case has been claimed.
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/ClientId'
         - $ref: '#/components/parameters/JudgmentId'
@@ -474,6 +512,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Judgment' }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /api/ops/reconciliation/cases:
@@ -519,6 +559,8 @@ paths:
     post:
       tags: [ops-cases]
       summary: Claim an OPEN case (OPEN -> CLAIMED)
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OperatorId'
         - $ref: '#/components/parameters/CaseId'
@@ -530,12 +572,16 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Case' }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /api/ops/reconciliation/cases/{caseId}/notes:
     post:
       tags: [ops-cases]
       summary: Add an investigation note (CLAIMED / INVESTIGATING / REOPENED -> INVESTIGATING)
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OperatorId'
         - $ref: '#/components/parameters/CaseId'
@@ -552,6 +598,8 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Case' }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /api/ops/reconciliation/cases/{caseId}/proposals:
@@ -562,6 +610,8 @@ paths:
         The caller becomes the maker of the pending proposal, and the proposal is tied to the current
         judgment version. 409 PROPOSAL_ALREADY_PENDING while a proposal is waiting (it has to be
         rejected first); 409 TIMING_PENDING_NOT_CLOSABLE while the judgment is TIMING_PENDING.
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OperatorId'
         - $ref: '#/components/parameters/CaseId'
@@ -584,12 +634,16 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Case' }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /api/ops/reconciliation/cases/{caseId}/reject:
     post:
       tags: [ops-cases]
       summary: Reject the pending proposal with a reason (PENDING_APPROVAL -> INVESTIGATING)
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OperatorId'
         - $ref: '#/components/parameters/CaseId'
@@ -601,6 +655,8 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Case' }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /api/ops/reconciliation/cases/{caseId}/approve:
@@ -612,6 +668,8 @@ paths:
         the caller is not the maker (403 SELF_APPROVAL_FORBIDDEN) and the judgment version still is
         the one the proposal was made on (409 PROPOSAL_STALE; the proposal then has to be rejected
         and made again). The approval history row keeps maker, checker and judgment version.
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OperatorId'
         - $ref: '#/components/parameters/CaseId'
@@ -623,6 +681,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Case' }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
@@ -630,6 +689,8 @@ paths:
     post:
       tags: [ops-cases]
       summary: Reopen a manually closed case with a reason (RESOLVED_CLOSED -> REOPENED)
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OperatorId'
         - $ref: '#/components/parameters/CaseId'
@@ -641,6 +702,8 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Case' }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /api/ops/metrics:
@@ -778,15 +841,14 @@ paths:
       summary: Maker creates a manual-resolution proposal from system-collected channel evidence
       description: |
         Collects channel evidence with a strict read-only inquire before the transaction.
-        evidenceRef/reason are operator notes only. X-Operator-Id is a demo separation-of-duties
-        marker, not authentication.
+        evidenceRef/reason are operator notes only. Operator identity is derived from the
+        authenticated Bearer token; if X-Operator-Id is also supplied and does not match,
+        returns 403 OPERATOR_IDENTITY_MISMATCH.
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TopupId'
-        - name: X-Operator-Id
-          in: header
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/OperatorId'
       requestBody:
         required: true
         content:
@@ -807,6 +869,10 @@ paths:
           description: Proposal created
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
         '409':
@@ -815,6 +881,8 @@ paths:
     post:
       tags: [manual-resolution]
       summary: Checker approves a pending proposal after a second evidence inquire
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TopupId'
         - name: id
@@ -823,11 +891,7 @@ paths:
           schema:
             type: integer
             format: int64
-        - name: X-Operator-Id
-          in: header
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/OperatorId'
       requestBody:
         required: true
         content:
@@ -842,6 +906,8 @@ paths:
       responses:
         '200':
           description: Proposal approved and order terminalised atomically
+        '401':
+          $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -852,6 +918,8 @@ paths:
     post:
       tags: [manual-resolution]
       summary: Reject a pending proposal without changing the top-up
+      security:
+        - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TopupId'
         - name: id
@@ -860,11 +928,7 @@ paths:
           schema:
             type: integer
             format: int64
-        - name: X-Operator-Id
-          in: header
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/OperatorId'
       requestBody:
         required: true
         content:
@@ -881,12 +945,24 @@ paths:
       responses:
         '200':
           description: Proposal rejected
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
 
 components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: >
+        Static operator Bearer token (`Authorization: Bearer <token>`) required on all non-read-only
+        `/api/ops/**` endpoints (`POST`/`PUT`/`PATCH`/`DELETE`). Missing or non-Bearer headers return
+        `401 OPS_AUTH_REQUIRED`; invalid tokens return `401 OPS_AUTH_INVALID`.
   parameters:
     ClientId:
       name: X-Client-Id
@@ -927,10 +1003,11 @@ components:
     OperatorId:
       name: X-Operator-Id
       in: header
-      required: true
+      required: false
       description: >
-        Tells demo operators apart to demonstrate separation of duties. Not authentication or
-        authorisation.
+        Optional consistency header. Operator identity is derived server-side from the authenticated
+        Bearer token; if supplied and different from the authenticated operator, the server rejects
+        with 403 OPERATOR_IDENTITY_MISMATCH.
       schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$' }
     TopupId:
       name: topupId

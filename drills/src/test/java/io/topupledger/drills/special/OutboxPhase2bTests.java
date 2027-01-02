@@ -579,8 +579,8 @@ class OutboxPhase2bTests {
                 1, Duration.ofSeconds(60), MAX_ATTEMPTS, base.outbox().backoffBase(),
                 base.outbox().sendTimeout(), 1);
         LedgerProperties props = new LedgerProperties(
-                base.currency(), base.callbackUrl(), base.channel(), base.idempotency(),
-                base.topup(), base.scheduling(), base.kafka(), small, base.faultInjection());
+                base.currency(), base.callbackUrl(), base.callbackSignature(), base.opsAuth(), base.channel(),
+                base.idempotency(), base.topup(), base.scheduling(), base.kafka(), small, base.faultInjection());
         return new OutboxRelay(
                 env.bean(JdbcTemplate.class), kafka, env.clock, env.faults(), props,
                 env.bean(PlatformTransactionManager.class));

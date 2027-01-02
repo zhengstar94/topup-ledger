@@ -1,21 +1,22 @@
 package io.topupledger.reconciliation;
 
+import io.topupledger.common.OpsAuthInterceptor;
 import io.topupledger.reconciliation.CaseService.CaseDetail;
 import io.topupledger.reconciliation.CaseService.CaseView;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Operator API for handling reconciliation differences with a maker and a checker.
- * X-Operator-Id only tells demo operators apart to show separation of duties; it is not
- * authentication or authorisation. No endpoint here can change the ledger.
+ * Write endpoints bind operator identity from the authenticated Bearer token (never trusting a
+ * mismatched {@code X-Operator-Id} header). No endpoint here can change the ledger.
  */
 @RestController
 @RequestMapping("/api/ops/reconciliation/cases")
@@ -51,41 +52,47 @@ public class CaseController {
     }
 
     @PostMapping("/{caseId}/claim")
-    public CaseView claim(@RequestHeader(CaseService.OPERATOR_HEADER) String operatorId, @PathVariable long caseId,
+    public CaseView claim(HttpServletRequest httpRequest, @PathVariable long caseId,
                           @RequestBody VersionRequest request) {
+        String operatorId = OpsAuthInterceptor.requireOperator(httpRequest);
         return service.claim(caseId, CaseService.requireOperator(operatorId), request.expectedVersion());
     }
 
     @PostMapping("/{caseId}/notes")
-    public CaseView note(@RequestHeader(CaseService.OPERATOR_HEADER) String operatorId, @PathVariable long caseId,
+    public CaseView note(HttpServletRequest httpRequest, @PathVariable long caseId,
                          @RequestBody NoteRequest request) {
+        String operatorId = OpsAuthInterceptor.requireOperator(httpRequest);
         return service.note(caseId, CaseService.requireOperator(operatorId), request.expectedVersion(),
                 request.note());
     }
 
     @PostMapping("/{caseId}/proposals")
-    public CaseView propose(@RequestHeader(CaseService.OPERATOR_HEADER) String operatorId, @PathVariable long caseId,
+    public CaseView propose(HttpServletRequest httpRequest, @PathVariable long caseId,
                             @RequestBody ProposalRequest request) {
+        String operatorId = OpsAuthInterceptor.requireOperator(httpRequest);
         return service.propose(caseId, CaseService.requireOperator(operatorId), request.expectedVersion(),
                 request.classificationCode(), request.evidenceReference(), request.conclusion());
     }
 
     @PostMapping("/{caseId}/reject")
-    public CaseView reject(@RequestHeader(CaseService.OPERATOR_HEADER) String operatorId, @PathVariable long caseId,
+    public CaseView reject(HttpServletRequest httpRequest, @PathVariable long caseId,
                            @RequestBody ReasonRequest request) {
+        String operatorId = OpsAuthInterceptor.requireOperator(httpRequest);
         return service.reject(caseId, CaseService.requireOperator(operatorId), request.expectedVersion(),
                 request.reason());
     }
 
     @PostMapping("/{caseId}/approve")
-    public CaseView approve(@RequestHeader(CaseService.OPERATOR_HEADER) String operatorId, @PathVariable long caseId,
+    public CaseView approve(HttpServletRequest httpRequest, @PathVariable long caseId,
                             @RequestBody VersionRequest request) {
+        String operatorId = OpsAuthInterceptor.requireOperator(httpRequest);
         return service.approve(caseId, CaseService.requireOperator(operatorId), request.expectedVersion());
     }
 
     @PostMapping("/{caseId}/reopen")
-    public CaseView reopen(@RequestHeader(CaseService.OPERATOR_HEADER) String operatorId, @PathVariable long caseId,
+    public CaseView reopen(HttpServletRequest httpRequest, @PathVariable long caseId,
                            @RequestBody ReasonRequest request) {
+        String operatorId = OpsAuthInterceptor.requireOperator(httpRequest);
         return service.reopen(caseId, CaseService.requireOperator(operatorId), request.expectedVersion(),
                 request.reason());
     }
