@@ -50,11 +50,11 @@ commit and the optimized batch-write path. It is **not** part of the regular CI 
 
 #### Two metrics (do not mix them)
 
-1. **`pg_stat_statements` execution counts** — database-side statement executions after
+1. **`pg_stat_statements` execution counts**: database-side statement executions after
    `pg_stat_statements_reset()`, with `shared_preload_libraries=pg_stat_statements` and
    **`pg_stat_statements.track=all`** (nested statements inside triggers and RI checks are included).
    This is **not** a JDBC round-trip count.
-2. **JDBC call / batch counts** — counted on the `ledger_recon_app` `DataSource` by a JDK proxy in the
+2. **JDBC call / batch counts**: counted on the `ledger_recon_app` `DataSource` by a JDK proxy in the
    external bench: `execute` / `executeQuery` / `executeUpdate` plus `executeBatch` invocations.
    `addBatch` item counts are listed separately and are not added into the JDBC call total.
    **JDBC call counts drop sharply** on the optimized path. These method-call counts must **not** be
@@ -130,7 +130,7 @@ Median is the middle of the three raw times. Speedup is baseline median ÷ optim
    with warmup 500 and three timed runs of 20,000 business references against the `ledger_recon_app`
    datasource; reset `pg_stat_statements` before each timed section and record JDBC proxy counts
    separately.
-4. Compare medians and the two metrics independently — never treat JDBC method-call counts as
+4. Compare medians and the two metrics independently. Never treat JDBC method-call counts as
    network round trips.
 
 The heavy 20k harness and raw result files are kept outside this repository as archived evidence,
@@ -165,7 +165,7 @@ and real Kafka 3.9.0.
   `WalletActivityProjector`) was not changed.
 - **Costs and limits**: The 1-second fixed delay still applies between bounded drain rounds and
   when idle; removing it between consecutive batches inside a round exposes the per-row database
-  claim and write-back overhead (~151 SQL calls per healthy full 50-row batch — 101 claim
+  claim and write-back overhead (~151 SQL calls per healthy full 50-row batch: 101 claim
   statements plus 50 write-back updates, derived from the healthy full-batch code path, not an
   independently measured SQL execution count) and synchronous Kafka ACK latency. Sustained
   throughput is bounded by those per-row operations and the shared host resources, and long-running
@@ -231,8 +231,8 @@ non-empty outbox backlog throughout the entire window (5 TPS: ~49,800 down to 36
 observations**, not statistical guarantees.
 
 HikariCP acquisition timing uses nanosecond precision (`recordConnectionAcquiredNanos`) converted to
-fractional milliseconds and reflects **all real borrowers on the application pool (max 16)** —
-including transfers, outbox relay, and consumer — not transfers alone.
+fractional milliseconds and reflects **all real borrowers on the application pool (max 16)**,
+including transfers, outbox relay, and consumer, not transfers alone.
 
 | Workload | Metric | No-backlog median (ms) | Active-recovery median (ms) | Delta (ms) | Failures / Acquire timeouts |
 |---|---|---|---|---|---|

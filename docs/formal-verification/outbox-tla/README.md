@@ -1,4 +1,4 @@
-# Outbox Lease, Re-Claim, and Token Fencing — TLA+ / TLC Model
+# Outbox Lease, Re-Claim, and Token Fencing (TLA+ / TLC Model)
 
 This directory contains a standalone, bounded TLA+ specification (`OutboxRelay.tla`) and 8 TLC
 configuration files (`*.cfg`) modeling the transactional outbox relay and idempotent Kafka consumer
@@ -75,17 +75,17 @@ Download `tla2tools.jar` from the official TLA+
 with Java 21:
 
 ```bash
-# Positive safety & liveness (MaxAttempts=2 and MaxAttempts=5) — all 4 should report "No error has been found."
+# Positive safety & liveness (MaxAttempts=2 and MaxAttempts=5): all 4 should report "No error has been found."
 java -cp /path/to/tla2tools.jar tlc2.TLC -workers auto -cleanup -deadlock -config positive_safety_ma2.cfg OutboxRelay.tla
 java -cp /path/to/tla2tools.jar tlc2.TLC -workers auto -cleanup -deadlock -config positive_liveness_ma2.cfg OutboxRelay.tla
 java -cp /path/to/tla2tools.jar tlc2.TLC -workers auto -cleanup -deadlock -config positive_safety_ma5.cfg OutboxRelay.tla
 java -cp /path/to/tla2tools.jar tlc2.TLC -workers auto -cleanup -deadlock -config positive_liveness_ma5.cfg OutboxRelay.tla
 
-# Negative controls (token fencing disabled) — all 3 are EXPECTED to fail with counterexample traces
+# Negative controls (token fencing disabled): all 3 are EXPECTED to fail with counterexample traces
 java -cp /path/to/tla2tools.jar tlc2.TLC -workers auto -cleanup -deadlock -config negative_A.cfg OutboxRelay.tla
 java -cp /path/to/tla2tools.jar tlc2.TLC -workers auto -cleanup -deadlock -config negative_B.cfg OutboxRelay.tla
 java -cp /path/to/tla2tools.jar tlc2.TLC -workers auto -cleanup -deadlock -config negative_B_strict.cfg OutboxRelay.tla
 
-# Positive at-least-once reachability witness — EXPECTED to violate WitnessInv and print the 14-state witness trace
+# Positive at-least-once reachability witness: EXPECTED to violate WitnessInv and print the 14-state witness trace
 java -cp /path/to/tla2tools.jar tlc2.TLC -workers auto -cleanup -deadlock -config witness_reachability.cfg OutboxRelay.tla
 ```

@@ -1,6 +1,6 @@
 # Architecture Decision Records (ADRs)
 
-This document records the key architectural and correctness trade-offs behind `topup-ledger`—what
+This document records the key architectural and correctness trade-offs behind `topup-ledger`: what
 problem each decision addresses, what was chosen, why, and what cost was accepted.
 
 | ADR | Topic |
@@ -99,7 +99,7 @@ problem each decision addresses, what was chosen, why, and what cost was accepte
 - **Decision**: Write `outbox_event` in the business transaction. `OutboxRelay` claims due batches
   in a short transaction (`FOR UPDATE SKIP LOCKED`, set-based claim with fresh `claim_token` and
   60s default lease), publishes synchronously to Kafka outside DB locks, and writes back
-  conditionally on `(id, claim_token, status = 'CLAIMED')`—using bounded segmented `SENT`
+  conditionally on `(id, claim_token, status = 'CLAIMED')`, using bounded segmented `SENT`
   write-backs on healthy paths, immediate write-backs on failures and final attempts, and an active
   partial index on `(id) WHERE status IN ('PENDING', 'CLAIMED')` (see
   [performance.md](performance.md)).
@@ -136,7 +136,7 @@ problem each decision addresses, what was chosen, why, and what cost was accepte
   batch marks it `NO_LONGER_APPLICABLE`, and rejudging the new day's batch scans and picks it up.
   Similarly, a `FAILED` order with a higher-priority mismatch keeps `INTERNAL_STATUS_FAILED` in its
   notes so the second finding is never hidden.
-- **Trade-off**: Cross-day movement is not propagated automatically between batches—an operator must
+- **Trade-off**: Cross-day movement is not propagated automatically between batches. An operator must
   explicitly rejudge both batches.
 
 ## ADR-9 A separate database role for reconciliation and case handling
@@ -158,7 +158,7 @@ problem each decision addresses, what was chosen, why, and what cost was accepte
 ## ADR-10 Two state lines, maker-checker, and fact changes
 
 - **Problem**: Operators need a controlled workflow to investigate and close discrepancies without
-  rewriting technical facts or approving their own proposals—even if a rejudge changes the facts
+  rewriting technical facts or approving their own proposals, even if a rejudge changes the facts
   mid-review.
 - **Decision**: Keep `recon_judgment` (technical facts, `judgment_version`) and `recon_case` (human
   handling, optimistic-lock `version`) separate. Unclaimed cases close automatically (`SYSTEM_CLOSED`)
@@ -199,7 +199,7 @@ problem each decision addresses, what was chosen, why, and what cost was accepte
 - **Decision**: Serve one static `console.html` (inline HTML/CSS/JS, no bundler or external assets)
   that issues `GET` requests only, with no buttons or forms for write operations.
 - **Why**: Zero frontend build dependencies and zero browser-clickable write surface (while
-  `/api/ops/**` write endpoints additionally require Bearer auth per ADR-14). Verified by drill
+  `/api/ops/**` write endpoints also require Bearer auth per ADR-14). Verified by drill
   `m7-01`, which snapshots every table in
   `public` before and after reading the page and all its endpoints to assert zero mutations.
 - **Trade-off**: Case actions require calling the HTTP API directly ([openapi.yaml](openapi.yaml)),
@@ -246,6 +246,6 @@ problem each decision addresses, what was chosen, why, and what cost was accepte
 - **Why**: Enforces authentic four-eyes identity binding and protects every operator write surface
   without introducing Spring Security, OAuth2/OIDC, Keycloak, or Flyway schema migrations, while
   preserving zero-login local inspection via the read-only console (`m7-01`).
-- **Trade-off**: Static Bearer tokens demonstrate identity binding and anti-spoofing only—they do
+- **Trade-off**: Static Bearer tokens demonstrate identity binding and anti-spoofing only. They do
   not provide production IAM, RBAC, token expiration/rotation, or KMS integration, and `GET /api/ops/**`
   remains unauthenticated on the local loopback binding.

@@ -8,7 +8,7 @@
 
 When a user starts a top-up, how does the system keep ledger entries and wallet balances consistent if the payment channel times out, sends duplicate callbacks, or the message broker goes down? And when channel settlement records disagree with the internal ledger, how are discrepancies detected and investigated? This project explores those questions through runnable workflows and automated fault drills.
 
-Everything runs locally against a simulated channel and synthetic data—it is not a production-ready deployment or authentication setup.
+Everything runs locally against a simulated channel and synthetic data. It is not a production-ready deployment or authentication setup.
 
 ## What's included
 
@@ -30,7 +30,7 @@ Run all commands from the repository root. Requires Docker with Compose v2 and B
 ./scripts/up.sh
 ```
 
-**2. Open the read-only console** at `http://localhost:8080/console.html` (it starts empty until you create data—expand the walkthrough below to post your first top-up).
+**2. Open the read-only console** at `http://localhost:8080/console.html` (it starts empty until you create data; expand the walkthrough below to post your first top-up).
 
 <details>
 <summary>Try a top-up flow via the API (normal flow)</summary>
@@ -41,13 +41,13 @@ Before running the commands below (the simulated channel confirms every top-up a
 - Replace each placeholder with the **actual value** returned by the previous step.
 - Choose a **fresh unique `IDEMPOTENCY_KEY`** for each new top-up.
 
-**1. Create a wallet** — creates a wallet with an initial balance of `0`; note the returned `walletId`:
+**1. Create a wallet.** Creates a wallet with an initial balance of `0`; note the returned `walletId`:
 
 ```sh
 curl -fsS -X POST http://localhost:8080/api/wallets -H 'X-Client-Id: demo'
 ```
 
-**2. Start a top-up** — simulates a top-up of `1500` cents (15.00 USD under the default currency), creating a `PENDING` order; note the returned `topupId` and `merchantReference`:
+**2. Start a top-up.** Simulates a top-up of `1500` cents (15.00 USD under the default currency), creating a `PENDING` order; note the returned `topupId` and `merchantReference`:
 
 ```sh
 WALLET_ID="replace-with-walletId"
@@ -59,7 +59,7 @@ curl -fsS -X POST http://localhost:8080/api/topups \
   -d "{\"walletId\":${WALLET_ID},\"amount\":1500,\"channel\":\"SIMPAY\"}"
 ```
 
-**3. Confirm the top-up** — the simulated channel confirms after ~1s; verify `"status":"SUCCEEDED"` (retry after ~1s if still `PENDING`) and note the UTC date (`YYYY-MM-DD`) from `channelCompletedAt`:
+**3. Confirm the top-up.** The simulated channel confirms after ~1s; verify `"status":"SUCCEEDED"` (retry after ~1s if still `PENDING`) and note the UTC date (`YYYY-MM-DD`) from `channelCompletedAt`:
 
 ```sh
 TOPUP_ID="replace-with-topupId"
@@ -67,14 +67,14 @@ MERCHANT_REF="replace-with-merchantReference"
 curl -fsS "http://localhost:8080/api/topups/${TOPUP_ID}" -H 'X-Client-Id: demo'
 ```
 
-**4. Check balance and activity** — verify the wallet balance is `1500` and inspect the Kafka-projected `TOPUP_SUCCEEDED` activity entry (projection is asynchronous; retry after a moment if still empty):
+**4. Check balance and activity.** Verify the wallet balance is `1500` and inspect the Kafka-projected `TOPUP_SUCCEEDED` activity entry (projection is asynchronous; retry after a moment if still empty):
 
 ```sh
 curl -fsS "http://localhost:8080/api/wallets/${WALLET_ID}" -H 'X-Client-Id: demo'
 curl -fsS "http://localhost:8080/api/wallets/${WALLET_ID}/activity" -H 'X-Client-Id: demo'
 ```
 
-**5. Run channel reconciliation** — import the simulated channel's settlement file for that UTC date (`SETTLEMENT_DAY`) to compare against the internal ledger; note the returned `batch.batchId`:
+**5. Run channel reconciliation.** Import the simulated channel's settlement file for that UTC date (`SETTLEMENT_DAY`) to compare against the internal ledger; note the returned `batch.batchId`:
 
 ```sh
 SETTLEMENT_DAY="YYYY-MM-DD"
@@ -85,7 +85,7 @@ curl -fsS -X POST http://localhost:8080/api/ops/reconciliation/batches \
   -d "{\"channel\":\"SIMPAY\",\"settlementDay\":\"${SETTLEMENT_DAY}\"}"
 ```
 
-**6. Inspect the result and full timeline** — verify the judgment is `MATCHED`, fetch the end-to-end trace for the same `merchantReference`, and open `http://localhost:8080/console.html?ref=<merchantReference>` in a browser to view the timeline:
+**6. Inspect the result and full timeline.** Verify the judgment is `MATCHED`, fetch the end-to-end trace for the same `merchantReference`, and open `http://localhost:8080/console.html?ref=<merchantReference>` in a browser to view the timeline:
 
 ```sh
 BATCH_ID="replace-with-batch.batchId"
@@ -95,13 +95,13 @@ curl -fsS "http://localhost:8080/api/ops/trace/${MERCHANT_REF}" -H 'X-Client-Id:
 
 </details>
 
-**3. Optional: run automated fault drills** (all 53 drills with global ledger audits, or a single group such as `./scripts/drill.sh m1`). You do not need to run `up.sh` first—each drill uses isolated databases (and isolated Kafka topics when Kafka is involved), so it never modifies manual demo data. Note that the Kafka outage drill stops and restarts the shared Kafka broker container, so run drills separately from manual testing:
+**3. Optional: run automated fault drills** (all 53 drills with global ledger audits, or a single group such as `./scripts/drill.sh m1`). You do not need to run `up.sh` first. Each drill uses isolated databases (and isolated Kafka topics when Kafka is involved), so it never modifies manual demo data. Note that the Kafka outage drill stops and restarts the shared Kafka broker container, so run drills separately from manual testing:
 
 ```sh
 ./scripts/drill.sh
 ```
 
-**4. Clean up** — stop the containers and remove volumes:
+**4. Clean up.** Stop the containers and remove volumes:
 
 ```sh
 ./scripts/down.sh
@@ -115,6 +115,6 @@ CI runs 117 automated correctness checks against real PostgreSQL and Kafka (`.gi
 - [State diagrams](docs/state-diagrams.md) & [Reconciliation judgment matrix](docs/reconciliation-matrix.md)
 - [Design decisions (ADR)](docs/adr.md) & [OpenAPI specification](docs/openapi.yaml)
 - [Global audit invariants](docs/invariants.md) & [Measured evidence](docs/evidence.md)
-- [Formal verification (TLA+ / TLC)](docs/formal-verification/outbox-tla/README.md) — bounded model of outbox leasing, token fencing, and replay
+- [Formal verification (TLA+ / TLC)](docs/formal-verification/outbox-tla/README.md): bounded model of outbox leasing, token fencing, and replay
 - [Performance measurements](docs/performance.md)
 - [Known limitations](docs/known-limitations.md)

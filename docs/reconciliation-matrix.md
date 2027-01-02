@@ -18,7 +18,7 @@ sides try to stay in sync, real-world failures create disagreements. For example
   immediately as `CHANNEL_SUCCESS_INTERNAL_NOT_POSTED`).
 
 Reconciliation compares the channel's settlement file for a UTC settlement day D against internal
-top-up orders. It only detects, reports, and tracks differences—it never posts ledger entries, never
+top-up orders. It only detects, reports, and tracks differences. It never posts ledger entries, never
 modifies an order or balance, and performs no real settlement or bank-statement booking.
 
 ## 2. How differences are judged
@@ -73,7 +73,7 @@ The full 35-cell matrix is split into two compact tables below so every judgment
 readable without horizontal scrolling. Cells show *before the cutoff* / *after the cutoff* when they
 differ. "—" means no judgment.
 
-### Table A: Single channel record — same amount or amount differs (14 cells)
+### Table A: Single channel record (same amount or amount differs, 14 cells)
 
 | Internal state | Same amount | Amount differs |
 |---|---|---|
@@ -156,7 +156,7 @@ T|1|1500
 - Tracking is `OPEN` / `CLOSED` plus a note. `MATCHED` starts `CLOSED`, everything else `OPEN`.
   For an **unclaimed** case, a rejudge that ends in `MATCHED` closes the item automatically
   (`SYSTEM_CLOSED`); once a case has entered manual handling, rejudge only updates the technical
-  judgment and appends a `SYSTEM_FACT_CHANGED` history row—it never closes the case on behalf of a
+  judgment and appends a `SYSTEM_FACT_CHANGED` history row. It never closes the case on behalf of a
   checker. Nothing is booked automatically.
 
 ### `NO_LONGER_APPLICABLE` and orders that move to another settlement day

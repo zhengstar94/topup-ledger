@@ -31,9 +31,9 @@ Java 21 (Temurin, container `maven:3.9.9-eclipse-temurin-21`), Spring Boot 3.4.1
 Kafka broker 3.9.0 (`apache/kafka:3.9.0`), Kafka client 3.8.1, Spring Kafka 3.3.1,
 Flyway 10.20.1, JUnit Jupiter 5.11.4, Maven 3.9.9.
 
-## M1 — top-up and double-entry ledger
+## M1: top-up and double-entry ledger
 
-Command: `./scripts/drill.sh m1` — exit code `0`. 13 drills passed, 0 failed; global audit passed
+Command: `./scripts/drill.sh m1` (exit code `0`). 13 drills passed, 0 failed; global audit passed
 after each drill (9 checks).
 
 | Drill | Proves |
@@ -63,9 +63,9 @@ owner UPDATE ledger_entry       SQLSTATE 23001: ERROR: ledger_entry is append-on
 owner DELETE ledger_entry       SQLSTATE 23001: ERROR: ledger_entry is append-only: DELETE is not allowed
 ```
 
-## M2 — full reversal and wallet-to-wallet transfer
+## M2: full reversal and wallet-to-wallet transfer
 
-Command: `./scripts/drill.sh m2` — exit code `0`. 7 drills passed, 0 failed; global audit passed
+Command: `./scripts/drill.sh m2` (exit code `0`). 7 drills passed, 0 failed; global audit passed
 after each drill (15 checks).
 
 | Drill | Proves |
@@ -78,9 +78,9 @@ after each drill (15 checks).
 | `m2-06-failure-writing-second-wallet-rolls-back` | Crash at `transfer.writing-second-wallet`: both balances, the order, the entries and the outbox events are absent; retry with the same key transfers once |
 | `m2-07-transfer-idempotency-and-rejections` | Same key replays; changed amount is `422 IDEMPOTENCY_KEY_REUSED`; insufficient funds writes nothing |
 
-## M3 — event delivery and recovery
+## M3: event delivery and recovery
 
-Command: `./scripts/drill.sh m3` — exit code `0`. 5 drills passed, 0 failed; global audit passed
+Command: `./scripts/drill.sh m3` (exit code `0`). 5 drills passed, 0 failed; global audit passed
 after each drill (18 checks). Real PostgreSQL 16.6 and real Kafka (`apache/kafka:3.9.0`, KRaft,
 client library 3.8.1). The full run `./scripts/drill.sh` (M1–M3, 25 drills) also exits `0`.
 
@@ -101,9 +101,9 @@ Extract from `m3-03` (measured):
 global audit: PASS (18/18 checks)
 ```
 
-## M4 — reconciliation and tracing
+## M4: reconciliation and tracing
 
-Command: `./scripts/drill.sh m4` — exit code `0`. 12 drills passed, 0 failed; global audit passed
+Command: `./scripts/drill.sh m4` (exit code `0`). 12 drills passed, 0 failed; global audit passed
 after each drill (21 checks). Real PostgreSQL 16.6; `m4-10` also uses the real Kafka. The full run
 `./scripts/drill.sh` (M1–M4, 37 drills) also exits `0`. On the final code each of `./scripts/drill.sh m1`, `m2`, `m3`,
 `m4` and the full run was executed separately; all five exit `0` (13, 7, 5, 12 and 37 drills).
@@ -152,9 +152,9 @@ The measured matrix (what each cell actually produced) is in the `m4-01` and `m4
 under `drill-results/m4/` after a run; the expected matrix is in
 [reconciliation-matrix.md](reconciliation-matrix.md).
 
-## M5 — handling differences under internal control
+## M5: handling differences under internal control
 
-Command: `./scripts/drill.sh m5` — exit code `0`. 11 drills passed, 0 failed; global audit passed
+Command: `./scripts/drill.sh m5` (exit code `0`). 11 drills passed, 0 failed; global audit passed
 after each drill (28 checks: the 21 earlier ones plus 7 for case handling and the writer role).
 Full run `./scripts/drill.sh` on the same commit: exit code `0`, 48 drills passed (M1 13, M2 7, M3 5,
 M4 12, M5 11), 0 failed. The M4 figures above (21 checks) are the ones measured when M4 was delivered;
@@ -196,9 +196,9 @@ m5-08  proposal to close a TIMING_PENDING difference: 409 {"code":"TIMING_PENDIN
 global audit: PASS (28/28 checks)
 ```
 
-## M6 — observability and a real Kafka outage
+## M6: observability and a real Kafka outage
 
-Command: `./scripts/drill.sh m6` — exit code `0`. 4 drills passed, 0 failed; global audit passed after
+Command: `./scripts/drill.sh m6` (exit code `0`). 4 drills passed, 0 failed; global audit passed after
 each drill (28 checks).
 Full run `./scripts/drill.sh` on the same commit: exit code `0`, 52 drills passed (M1 13, M2 7, M3 5,
 M4 12, M5 11, M6 4), 0 failed, global audit passed.
@@ -233,9 +233,9 @@ global audit: PASS (28/28 checks)
 The IDs and transaction numbers differ on every run; the full output of a run is in
 `drill-results/m6/`.
 
-## M7 — read-only console
+## M7: read-only console
 
-Command: `./scripts/drill.sh m7` — exit code `0`. 1 drill passed, 0 failed; global audit passed
+Command: `./scripts/drill.sh m7` (exit code `0`). 1 drill passed, 0 failed; global audit passed
 (28 checks).
 Full run `./scripts/drill.sh` on the same commit: exit code `0`, 53 drills passed (M1 13, M2 7, M3 5,
 M4 12, M5 11, M6 4, M7 1), 0 failed, global audit passed.

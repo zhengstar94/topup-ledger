@@ -2,7 +2,7 @@
 
 Invariants are accounting and state properties that must hold true regardless of retries,
 concurrency, crashes, or broker outages. After **every** drill finishes, `topup-ledger` runs an
-independent SQL audit directly against PostgreSQL—bypassing application code—and fails the drill if
+independent SQL audit directly against PostgreSQL, bypassing application code, and fails the drill if
 any of the 28 checks below is violated.
 
 A balanced ledger alone is not enough (wrong accounts or postings for unsettled orders would still

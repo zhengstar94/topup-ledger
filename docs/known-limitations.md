@@ -14,7 +14,7 @@ shortcuts; do not deploy this repository as-is to production.
     Bearer token authentication (`ledger.ops-auth.tokens`, constant-time comparison) and bind
     server-derived operator identity into Maker-Checker workflows (rejecting mismatched
     `X-Operator-Id` headers with `403 OPERATOR_IDENTITY_MISMATCH`). However, this is a minimal
-    static-token demonstration of identity binding and anti-spoofing four-eyes control—not
+    static-token demonstration of identity binding and anti-spoofing four-eyes control, not
     production IAM, RBAC, token expiration/rotation, or KMS integration.
   - Read-only `GET /api/ops/**` endpoints (metrics, trace, reconciliation/case/manual-handling
     queries) and the read-only console (`/console.html`) intentionally remain accessible without
@@ -49,8 +49,8 @@ shortcuts; do not deploy this repository as-is to production.
   with no automated resolution.
 - **In-memory simulator**: `channel-sim` keeps its state in memory; restarting it forgets its
   orders.
-- **Internal reversals only**: a reversal is an internal ledger correction—not a channel refund or
-  chargeback—and nothing is sent to the channel. Only full reversal of a `SUCCEEDED` top-up is
+- **Internal reversals only**: a reversal is an internal ledger correction, not a channel refund or
+  chargeback, and nothing is sent to the channel. Only full reversal of a `SUCCEEDED` top-up is
   supported (no partial reversal, no reversal of a reversal).
 - **No negative balance, wallet freezing, or suspense account**: a reversal finding insufficient
   balance stays `PENDING_INSUFFICIENT_FUNDS` until an operator retries it (no automatic retry or
@@ -123,7 +123,7 @@ shortcuts; do not deploy this repository as-is to production.
 ## 5. Observability, console, and testing
 
 - **Snapshot metrics only**: `/api/ops/metrics` is a JSON snapshot computed by two SQL queries on
-  each call—no time series, no alerting, no Prometheus format, and no Kafka consumer lag metric
+  each call, with no time series, no alerting, no Prometheus format, and no Kafka consumer lag metric
   (drills check consumption per `event_id` in `wallet_activity` instead).
   `outbox_oldest_unsent_age_seconds` counts from the event's original `created_at`, even after an
   operator replay.

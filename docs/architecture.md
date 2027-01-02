@@ -32,7 +32,7 @@ flowchart LR
    return `409`; mismatched payloads return `422`).
 2. **Persist before network I/O**: A short transaction saves the `PENDING` order and commits before
    calling the channel, so no database transaction is held open across HTTP calls.
-3. **Channel confirmation**: Confirmation—whether via callback or background inquiry—flows through
+3. **Channel confirmation**: Confirmation, whether via callback or background inquiry, flows through
    one confirmation path. On the first matching success, **one** PostgreSQL transaction marks the
    order `SUCCEEDED`, writes double-entry ledger postings, updates the wallet balance, and records
    an outbox event.
@@ -45,13 +45,13 @@ with insufficient balance stays pending without posting entries until retried).
 
 ## 3. Failures and consistency
 
-- **Channel timeouts and uncertain responses**: A timeout is never treated as failure—the order
+- **Channel timeouts and uncertain responses**: A timeout is never treated as failure. The order
   stays `PENDING` and a background inquiry job polls the channel. If the channel explicitly reports
   no record of the order, the service performs a bounded number of resends using the original
   business reference, relying on channel-side idempotency.
 - **Broker outages and worker crashes**: Because ledger postings and outbox events commit in the
   same transaction, Kafka downtime never blocks core ledger writes. A dedicated outbox scheduler
-  drains due events in bounded rounds outside the business transaction—the relay publishes events to
+  drains due events in bounded rounds outside the business transaction. The relay publishes events to
   Kafka and waits for broker acknowledgements, retries failures with backoff (falling back to manual
   replay once automatic attempts are exhausted), and uses lease fencing so stale workers cannot
   overwrite newer state.

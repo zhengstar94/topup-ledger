@@ -9,7 +9,7 @@ case handling.
 
 A top-up starts in `PENDING` while waiting for a definite answer from the payment channel. Ledger
 entries are posted only on a confirmed success with a matching amount, and a definite failure ends
-without posting. Timeouts or uncertain responses never fail an order—they leave it `PENDING` for
+without posting. Timeouts or uncertain responses never fail an order; they leave it `PENDING` for
 recovery. Once an order reaches a terminal state (`SUCCEEDED` or `FAILED`), later duplicate or
 contradictory callbacks cannot change the posted ledger result.
 
@@ -38,7 +38,7 @@ Transition rules:
 ## 2. Recovery of an unanswered order
 
 When the initial channel call times out or returns no answer, the system cannot guess whether the
-channel received it—blindly failing could lose a paid order, while blindly creating a new reference
+channel received it. Blindly failing could lose a paid order, while blindly creating a new reference
 could double-charge. A background inquiry job queries the channel by `(channel, merchant_reference)`
 and only resends with the **original** reference when the channel explicitly reports no such order,
 up to the configured resend limit (default 3).

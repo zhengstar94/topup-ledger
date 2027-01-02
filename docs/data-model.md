@@ -19,7 +19,7 @@ For example, when a 15.00 USD top-up succeeds, one `topup_order` moves to `SUCCE
 balanced `ledger_entry` lines (debit `CHANNEL_CLEARING`, credit `CUSTOMER_WALLET`), and
 `wallet.balance` increases by `1500` in the same PostgreSQL transaction.
 
-Each order table maps to its own posting type in `ledger_transaction` via `(type, business_id)`—a
+Each order table maps to its own posting type in `ledger_transaction` via `(type, business_id)`. A
 single `ledger_transaction` row corresponds to **one** order type (`TOPUP` → `merchant_reference`,
 `REVERSAL` → `reversal_reference`, `TRANSFER` → `transfer_reference`), not all three at once.
 
@@ -106,7 +106,7 @@ Posting rules (a `PENDING` top-up posts nothing until a definite success):
 Each committed posting writes its `outbox_event` rows in the same PostgreSQL transaction: a top-up
 writes **1** event (matched by `business_id`), a reversal writes **1** event carrying the original
 top-up's reference (matching `ledger_transaction.origin_business_id`), and a wallet transfer writes
-**2** events—one per wallet—matched by `business_id`. After Kafka delivery, the consumer records
+**2** events, one per wallet, matched by `business_id`. After Kafka delivery, the consumer records
 each applied `event_id` in `consumed_event` and writes `wallet_activity` in one transaction so
 duplicates are absorbed without altering balances.
 
