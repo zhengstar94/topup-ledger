@@ -80,6 +80,7 @@ curl -fsS "http://localhost:8080/api/wallets/${WALLET_ID}/activity" -H 'X-Client
 SETTLEMENT_DAY="YYYY-MM-DD"
 curl -fsS -X POST http://localhost:8080/api/ops/reconciliation/batches \
   -H 'X-Client-Id: demo' \
+  -H 'Authorization: Bearer local-demo-ops-token-operator-a-0001' \
   -H 'Content-Type: application/json' \
   -d "{\"channel\":\"SIMPAY\",\"settlementDay\":\"${SETTLEMENT_DAY}\"}"
 ```

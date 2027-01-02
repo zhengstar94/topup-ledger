@@ -101,9 +101,10 @@ flowchart LR
   (its dedicated `/api/console/*` list endpoints return `405` on other methods and omit internal
   payloads and lease tokens).
 - **Deterministic verification**: Business logic reads UTC time from an injected `Clock`, and named
-  fault-injection points exist only in the `drill` profile (no-ops in normal runs). `X-Client-Id`
-  and `X-Operator-Id` separate demo callers and operators rather than providing production
-  authentication.
+  fault-injection points exist only in the `drill` profile (no-ops in normal runs). Inbound channel
+  callbacks verify HMAC-SHA256 signatures (ADR-13) and `/api/ops/**` write endpoints bind operator
+  identity from demo static Bearer tokens (ADR-14); `X-Client-Id` remains demo caller separation
+  rather than production authentication.
 
 ### Reference documents
 

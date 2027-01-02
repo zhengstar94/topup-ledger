@@ -76,15 +76,15 @@ problem each decision addresses, what was chosen, why, and what cost was accepte
   `FAILED`.
 - **Trade-off**: Uncertain orders remain `PENDING` until inquiry resolves them, a later channel
   confirmation arrives, or an operator closes them through the Maker-Checker manual-resolution
-  workflow (system-collected channel evidence required; `X-Operator-Id` is only a demo
-  separation-of-duties marker, not production IAM).
+  workflow (system-collected channel evidence required; write endpoints bind operator identity from
+  demo static Bearer tokens per ADR-14, still not production IAM).
 
 ## ADR-5 Lock wallets in ascending account ID order
 
 - **Problem**: Concurrent opposing transfers (A → B and B → A) can deadlock if each transaction
   locks its source wallet first.
 - **Decision**: Any transaction touching multiple wallets locks their `wallet` rows with
-  `SELECT ... FOR UPDATE` in ascending `account_id` order before reading balances.
+  `SELECT ... FOR NO KEY UPDATE` in ascending `account_id` order before reading balances.
 - **Why**: A consistent global lock order prevents lock-order deadlocks between concurrent
   transactions operating on the same wallet rows (exercised by opposing-transfer drills).
 - **Trade-off**: This prevents lock-order deadlocks on wallet rows specifically; it does not claim
@@ -198,8 +198,9 @@ problem each decision addresses, what was chosen, why, and what cost was accepte
   adding a frontend build chain or exposing write controls behind demo-only headers.
 - **Decision**: Serve one static `console.html` (inline HTML/CSS/JS, no bundler or external assets)
   that issues `GET` requests only, with no buttons or forms for write operations.
-- **Why**: Zero frontend build dependencies and zero browser-clickable write surface for
-  unauthenticated `X-Operator-Id` headers. Verified by drill `m7-01`, which snapshots every table in
+- **Why**: Zero frontend build dependencies and zero browser-clickable write surface (while
+  `/api/ops/**` write endpoints additionally require Bearer auth per ADR-14). Verified by drill
+  `m7-01`, which snapshots every table in
   `public` before and after reading the page and all its endpoints to assert zero mutations.
 - **Trade-off**: Case actions require calling the HTTP API directly ([openapi.yaml](openapi.yaml)),
   and the console refreshes only on demand.

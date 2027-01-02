@@ -1,6 +1,6 @@
 # Data model
 
-Schema covering migrations `V1`–`V6` (source of truth: `ledger-app/src/main/resources/db/migration`).
+Schema covering migrations `V1`–`V7` (source of truth: `ledger-app/src/main/resources/db/migration`).
 
 Amounts are integers in the minor unit of one configured currency (`ledger.currency`, default USD)
 stored as `BIGINT` / `long` everywhere. Timestamps are `TIMESTAMPTZ` in UTC.
@@ -98,6 +98,8 @@ Posting rules (a `PENDING` top-up posts nothing until a definite success):
 | `reversal_order` | Full reversal of a `SUCCEEDED` top-up (`SUCCEEDED` or `PENDING_INSUFFICIENT_FUNDS`, retry count) | `UNIQUE (topup_id)`, `UNIQUE (reversal_reference)`, composite `UNIQUE (client_id, idempotency_key)`, trigger: succeeded `status` and `amount` cannot change |
 | `transfer_order` | Wallet-to-wallet transfer | `UNIQUE (transfer_reference)`, composite `UNIQUE (client_id, idempotency_key)`, `CHECK (from_wallet_id <> to_wallet_id)` |
 | `exception_record` | Recorded anomalies such as `CHANNEL_CONFLICT` | Composite `UNIQUE (type, business_id, fingerprint)` |
+| `topup_manual_resolution` | `V7` Maker-Checker manual resolution proposals for `needs_manual_handling` top-ups (`PENDING_APPROVAL` / `APPROVED` / `REJECTED` / `SUPERSEDED_BY_CHANNEL`), storing system-collected channel evidence and nanosecond-exact `evidence_completed_at_raw` | Partial unique index `UNIQUE (topup_id) WHERE status = 'PENDING_APPROVAL'`; `CHECK (checker_id <> maker_id)`; `BEFORE UPDATE` trigger locks immutable fields and terminal states; `executed_db_role` trigger (`ledger_recon_app` `SELECT`-only) |
+| `topup_manual_resolution_history` | `V7` append-only audit trail for manual resolution proposals (`PROPOSED`, `APPROVED`, `REJECTED`, `SUPERSEDED_BY_CHANNEL`) | `BEFORE UPDATE/DELETE/TRUNCATE` reject triggers; `executed_db_role` trigger (`ledger_app` `SELECT, INSERT`; `ledger_recon_app` `SELECT`-only) |
 
 ## 2. Event delivery and read model
 
