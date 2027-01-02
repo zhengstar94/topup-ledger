@@ -109,6 +109,30 @@ public class ChannelClient {
         }
     }
 
+
+    /**
+     * Strict inquiry for manual resolution. Reuses the same HTTP GET as {@link #inquire} but parses
+     * without amount coercion and exposes identity fields for snapshot binding.
+     */
+    public ChannelEvidenceParser.Parsed inquireStrict(String channel, String merchantReference) {
+        try {
+            JsonNode node = http.get().uri("/channel/orders/{channel}/{ref}", channel, merchantReference)
+                    .retrieve().body(JsonNode.class);
+            return ChannelEvidenceParser.parse(node);
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404 && "ORDER_NOT_FOUND".equals(errorCode(e))) {
+                return new ChannelEvidenceParser.Parsed(InquiryState.NOT_FOUND, null, null, null, null, null, null,
+                        "NOT_FOUND");
+            }
+            return new ChannelEvidenceParser.Parsed(InquiryState.UNKNOWN, null, null, null, null, null, null,
+                    "HTTP_" + e.getStatusCode().value());
+        } catch (RuntimeException e) {
+            log.warn("Strict channel inquire got no answer for {}/{}: {}", channel, merchantReference, e.toString());
+            return new ChannelEvidenceParser.Parsed(InquiryState.UNKNOWN, null, null, null, null, null, null,
+                    "NO_ANSWER");
+        }
+    }
+
     private String errorCode(RestClientResponseException e) {
         try {
             JsonNode node = mapper.readTree(e.getResponseBodyAsString());

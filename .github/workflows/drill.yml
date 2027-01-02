@@ -83,6 +83,12 @@ jobs:
         id: deadlock
         run: ./scripts/deadlock-regression.sh
 
+      # Lightweight ADR-4 top-up manual-resolution Maker-Checker suite; independent of the 53 drills and prior specials.
+      # Not continue-on-error: must parse Surefire XML uniquely and report EXECUTED=12 PASSED=12 SKIPPED=0 FAILURES=0 ERRORS=0 RESULT=PASS.
+      - name: Run manual-resolution regressions (scripts/manual-resolution-regression.sh)
+        id: manual_resolution
+        run: ./scripts/manual-resolution-regression.sh
+
       # Everything below runs whether the steps above passed or failed. `if: always()` does not change
       # the job result: a failed step above keeps the job failed.
       - name: Collect container logs
@@ -126,6 +132,7 @@ jobs:
           OUTBOX_PHASE2C_OUTCOME: ${{ steps.outbox_phase2c.outcome }}
           CONSUMER_DBFAULT_OUTCOME: ${{ steps.consumer_dbfault.outcome }}
           DEADLOCK_OUTCOME: ${{ steps.deadlock.outcome }}
+          MANUAL_RESOLUTION_OUTCOME: ${{ steps.manual_resolution.outcome }}
         run: |
           {
             echo "### Drill run"
@@ -138,6 +145,7 @@ jobs:
             echo "- scripts/outbox-phase2c-regression.sh: ${OUTBOX_PHASE2C_OUTCOME}"
             echo "- scripts/consumer-dbfault-regression.sh: ${CONSUMER_DBFAULT_OUTCOME}"
             echo "- scripts/deadlock-regression.sh: ${DEADLOCK_OUTCOME}"
+            echo "- scripts/manual-resolution-regression.sh: ${MANUAL_RESOLUTION_OUTCOME}"
             if [ -f drill-results/special-regression/summary.txt ]; then
               echo
               echo 'special-regression summary:'
@@ -201,6 +209,15 @@ jobs:
             else
               echo "- drill-results/deadlock-regression/summary.txt: not produced"
             fi
+            if [ -f drill-results/manual-resolution-regression/summary.txt ]; then
+              echo
+              echo 'manual-resolution-regression summary:'
+              echo '```'
+              cat drill-results/manual-resolution-regression/summary.txt
+              echo '```'
+            else
+              echo "- drill-results/manual-resolution-regression/summary.txt: not produced"
+            fi
             if [ -f drill-results/summary.txt ]; then
               echo
               echo 'drill summary:'
@@ -234,8 +251,8 @@ jobs:
             fi
           }
 
-          if [ "${UP_OUTCOME}" != "success" ] || [ "${DRILL_OUTCOME}" != "success" ] || [ "${SPECIAL_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE1_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2A_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2B_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2C_OUTCOME}" != "success" ] || [ "${CONSUMER_DBFAULT_OUTCOME}" != "success" ] || [ "${DEADLOCK_OUTCOME}" != "success" ]; then
-            echo "::error::up.sh=${UP_OUTCOME}, drill.sh=${DRILL_OUTCOME}, reconcile-batch-regression.sh=${SPECIAL_OUTCOME}, outbox-phase1-regression.sh=${OUTBOX_PHASE1_OUTCOME}, outbox-phase2a-regression.sh=${OUTBOX_PHASE2A_OUTCOME}, outbox-phase2b-regression.sh=${OUTBOX_PHASE2B_OUTCOME}, outbox-phase2c-regression.sh=${OUTBOX_PHASE2C_OUTCOME}, consumer-dbfault-regression.sh=${CONSUMER_DBFAULT_OUTCOME}, deadlock-regression.sh=${DEADLOCK_OUTCOME}"
+          if [ "${UP_OUTCOME}" != "success" ] || [ "${DRILL_OUTCOME}" != "success" ] || [ "${SPECIAL_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE1_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2A_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2B_OUTCOME}" != "success" ] || [ "${OUTBOX_PHASE2C_OUTCOME}" != "success" ] || [ "${CONSUMER_DBFAULT_OUTCOME}" != "success" ] || [ "${DEADLOCK_OUTCOME}" != "success" ] || [ "${MANUAL_RESOLUTION_OUTCOME}" != "success" ]; then
+            echo "::error::up.sh=${UP_OUTCOME}, drill.sh=${DRILL_OUTCOME}, reconcile-batch-regression.sh=${SPECIAL_OUTCOME}, outbox-phase1-regression.sh=${OUTBOX_PHASE1_OUTCOME}, outbox-phase2a-regression.sh=${OUTBOX_PHASE2A_OUTCOME}, outbox-phase2b-regression.sh=${OUTBOX_PHASE2B_OUTCOME}, outbox-phase2c-regression.sh=${OUTBOX_PHASE2C_OUTCOME}, consumer-dbfault-regression.sh=${CONSUMER_DBFAULT_OUTCOME}, deadlock-regression.sh=${DEADLOCK_OUTCOME}, manual-resolution-regression.sh=${MANUAL_RESOLUTION_OUTCOME}"
             exit 1
           fi
 
@@ -285,6 +302,13 @@ jobs:
           require_exact_once drill-results/deadlock-regression/summary.txt FAILURES 0
           require_exact_once drill-results/deadlock-regression/summary.txt ERRORS 0
           require_exact_once drill-results/deadlock-regression/summary.txt RESULT PASS
+
+          require_exact_once drill-results/manual-resolution-regression/summary.txt EXECUTED 12
+          require_exact_once drill-results/manual-resolution-regression/summary.txt PASSED 12
+          require_exact_once drill-results/manual-resolution-regression/summary.txt SKIPPED 0
+          require_exact_once drill-results/manual-resolution-regression/summary.txt FAILURES 0
+          require_exact_once drill-results/manual-resolution-regression/summary.txt ERRORS 0
+          require_exact_once drill-results/manual-resolution-regression/summary.txt RESULT PASS
 
           if ! grep -q "RESULT: PASS" drill-results/summary.txt 2>/dev/null; then
             echo "::error::drill-results/summary.txt does not report RESULT: PASS"

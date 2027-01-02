@@ -321,7 +321,8 @@ class M5RoleIsolationDrills extends M5Base {
         assertThat(report.query("no column default could stand in for the trigger",
                 "SELECT table_name, column_default FROM information_schema.columns "
                         + "WHERE column_name = 'executed_db_role' ORDER BY table_name"))
-                .hasSize(5).allSatisfy(c -> assertThat(c.get("column_default")).isNull());
+                // V5 stamped 5 recon tables; V7 adds topup_manual_resolution(+_history) with the same stamp.
+                .hasSize(7).allSatisfy(c -> assertThat(c.get("column_default")).isNull());
 
         report.step("The history is append-only: " + RECON_ROLE + " has no UPDATE/DELETE privilege, and the "
                 + "triggers stop the table owner as well");

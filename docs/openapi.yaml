@@ -21,6 +21,8 @@ info:
 servers:
   - url: http://localhost:8080
 tags:
+  - name: manual-resolution
+    description: Maker-Checker manual resolution for needs_manual_handling top-ups
   - name: wallets
   - name: topups
   - name: reversals
@@ -730,6 +732,160 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ConsoleRows' }
+  /api/ops/topups/manual-handling:
+    get:
+      tags: [manual-resolution]
+      summary: List top-ups flagged for manual handling
+      description: |
+        Read-only todo list. Defaults to status=PENDING and only returns rows with
+        needs_manual_handling=true. X-Operator-Id is not required for reads.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, SUCCEEDED, FAILED]
+            default: PENDING
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Todo page with optional latest proposal summary
+  /api/ops/topups/{topupId}/manual-resolutions:
+    get:
+      tags: [manual-resolution]
+      summary: List proposals and append-only history for one top-up
+      parameters:
+        - $ref: '#/components/parameters/TopupId'
+      responses:
+        '200':
+          description: Proposals and history
+        '404':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [manual-resolution]
+      summary: Maker creates a manual-resolution proposal from system-collected channel evidence
+      description: |
+        Collects channel evidence with a strict read-only inquire before the transaction.
+        evidenceRef/reason are operator notes only. X-Operator-Id is a demo separation-of-duties
+        marker, not authentication.
+      parameters:
+        - $ref: '#/components/parameters/TopupId'
+        - name: X-Operator-Id
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetStatus, reason]
+              properties:
+                targetStatus:
+                  type: string
+                  enum: [SUCCEEDED, FAILED]
+                evidenceRef:
+                  type: string
+                reason:
+                  type: string
+      responses:
+        '201':
+          description: Proposal created
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /api/ops/topups/{topupId}/manual-resolutions/{id}/approve:
+    post:
+      tags: [manual-resolution]
+      summary: Checker approves a pending proposal after a second evidence inquire
+      parameters:
+        - $ref: '#/components/parameters/TopupId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: X-Operator-Id
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion:
+                  type: integer
+                  format: int64
+      responses:
+        '200':
+          description: Proposal approved and order terminalised atomically
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /api/ops/topups/{topupId}/manual-resolutions/{id}/reject:
+    post:
+      tags: [manual-resolution]
+      summary: Reject a pending proposal without changing the top-up
+      parameters:
+        - $ref: '#/components/parameters/TopupId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: X-Operator-Id
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion, reason]
+              properties:
+                expectedVersion:
+                  type: integer
+                  format: int64
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Proposal rejected
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
 components:
   parameters:
     ClientId:
@@ -776,6 +932,13 @@ components:
         Tells demo operators apart to demonstrate separation of duties. Not authentication or
         authorisation.
       schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$' }
+    TopupId:
+      name: topupId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
   headers:
     IdempotentReplay:
       description: '"true" when the stored answer of an earlier identical request is returned.'

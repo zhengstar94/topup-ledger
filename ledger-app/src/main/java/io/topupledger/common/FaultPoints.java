@@ -19,4 +19,7 @@ public final class FaultPoints {
     public static final String OUTBOX_AFTER_CLAIM_BEFORE_PUBLISH = "outbox.after-claim-before-publish";
     /** Outbox relay: Kafka acknowledged the record, SENT not written yet. */
     public static final String OUTBOX_AFTER_KAFKA_ACK_BEFORE_MARK_SENT = "outbox.after-kafka-ack-before-mark-sent";
+    /** Manual approval: proposal marked APPROVED in-memory/SQL, history row not yet inserted. */
+    public static final String MANUAL_RESOLUTION_AFTER_APPROVE_BEFORE_HISTORY =
+            "manual-resolution.after-approve-before-history";
 }

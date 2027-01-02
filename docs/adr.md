@@ -72,9 +72,10 @@ problem each decision addresses, what was chosen, why, and what cost was accepte
   reference makes late originals harmless because the channel accepts `(channel, merchant_reference)`
   idempotently. Exhausting the resend budget flags `needs_manual_handling` rather than guessing
   `FAILED`.
-- **Trade-off**: Uncertain orders remain `PENDING` until inquiry resolves them or a later channel
-  confirmation arrives; there is currently no dedicated operator workflow to manually resolve
-  top-ups flagged with `needs_manual_handling`.
+- **Trade-off**: Uncertain orders remain `PENDING` until inquiry resolves them, a later channel
+  confirmation arrives, or an operator closes them through the Maker-Checker manual-resolution
+  workflow (system-collected channel evidence required; `X-Operator-Id` is only a demo
+  separation-of-duties marker, not production IAM).
 
 ## ADR-5 Lock wallets in ascending account ID order
 

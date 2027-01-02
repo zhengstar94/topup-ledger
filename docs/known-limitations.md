@@ -33,7 +33,7 @@ shortcuts; do not deploy this repository as-is to production.
 - **Unbounded idempotency storage**: idempotency records never expire in v1, so the table grows
   without bound.
 - **Unresolved top-ups**: an order whose resend budget is exhausted stays `PENDING` with
-  `needs_manual_handling`, with no operator workflow beyond a later channel confirmation. A first
+  `needs_manual_handling`. Operators can close those orders through the Maker-Checker manual-resolution API after system-collected channel evidence; `X-Operator-Id` is only a demo separation-of-duties marker, not production IAM. A first
   confirmation with a different amount leaves the order `PENDING` and records `CHANNEL_CONFLICT`,
   with no automated resolution.
 - **In-memory simulator**: `channel-sim` keeps its state in memory; restarting it forgets its
