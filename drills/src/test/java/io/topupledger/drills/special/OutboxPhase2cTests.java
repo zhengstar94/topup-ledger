@@ -118,7 +118,7 @@ class OutboxPhase2cTests {
                 .isTrue();
         assertThat((String) due.get("indexdef")).contains("outbox_event_due_idx");
         assertThat((String) due.get("indexdef")).contains("(status, next_attempt_at)");
-        assertThat(flywayVersion()).isEqualTo(6);
+        assertThat(flywayVersion()).isEqualTo(7);
     }
 
     @Test
@@ -172,7 +172,8 @@ class OutboxPhase2cTests {
                             "reconRole", DrillConfig.RECON_USER))
                     .load();
             var v6 = toV6.migrate();
-            assertThat(v6.migrationsExecuted).isEqualTo(1);
+            // V6 outbox active index + V7 manual-resolution tables.
+            assertThat(v6.migrationsExecuted).isEqualTo(2);
 
             Map<String, Object> active = owner.queryForMap(
                     "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'outbox_event' AND indexname = 'outbox_event_active_id_idx'");
@@ -184,7 +185,7 @@ class OutboxPhase2cTests {
                     "SELECT status FROM outbox_event WHERE id = ?", String.class, histId)).isEqualTo("SENT");
             assertThat(owner.queryForObject(
                     "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1",
-                    Integer.class)).isEqualTo(6);
+                    Integer.class)).isEqualTo(7);
         } finally {
             admin.execute("DROP DATABASE IF EXISTS " + upgradeDb + " WITH (FORCE)");
         }

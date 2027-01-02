@@ -4,6 +4,8 @@ import io.topupledger.common.FaultInjector;
 import io.topupledger.common.FaultPoints;
 import io.topupledger.ledger.LedgerService;
 import io.topupledger.outbox.OutboxWriter;
+import io.topupledger.topup.ManualResolutionStore.EvidenceSnapshot;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -29,16 +31,19 @@ public class ChannelConfirmationService {
     private final OutboxWriter outbox;
     private final ExceptionRecorder exceptions;
     private final FaultInjector faults;
+    private final ManualResolutionStore manualResolutions;
     private final TransactionTemplate tx;
 
     public ChannelConfirmationService(TopupRepository orders, LedgerService ledger, OutboxWriter outbox,
                                       ExceptionRecorder exceptions, FaultInjector faults,
+                                      ManualResolutionStore manualResolutions,
                                       PlatformTransactionManager txManager) {
         this.orders = orders;
         this.ledger = ledger;
         this.outbox = outbox;
         this.exceptions = exceptions;
         this.faults = faults;
+        this.manualResolutions = manualResolutions;
         this.tx = new TransactionTemplate(txManager);
     }
 
@@ -53,6 +58,8 @@ public class ChannelConfirmationService {
                 return Result.ORDER_NOT_FOUND;
             }
             TopupOrder order = locked.get();
+            // Lock order first, then any pending manual-resolution proposal, then wallet (via ledger).
+            manualResolutions.lockPendingByTopupId(order.topupId());
 
             if (order.status() == TopupStatus.PENDING) {
                 if (c.amount() != order.amount()) {
@@ -62,6 +69,7 @@ public class ChannelConfirmationService {
                 }
                 if (c.status() == TopupStatus.FAILED) {
                     orders.markFailed(order.topupId(), c.channelTxnId(), c.channelCompletedAt());
+                    supersedePendingUnlessManual(order, c);
                     return Result.APPLIED_FAILED;
                 }
                 orders.markSucceeded(order.topupId(), c.channelTxnId(), c.channelCompletedAt());
@@ -78,6 +86,7 @@ public class ChannelConfirmationService {
                 payload.put("channelCompletedAt", String.valueOf(c.channelCompletedAt()));
                 outbox.append("TOPUP_SUCCEEDED", order.merchantReference(), order.walletId(), payload);
                 faults.hit(FaultPoints.TOPUP_CONFIRM_BEFORE_COMMIT);
+                supersedePendingUnlessManual(order, c);
                 return Result.APPLIED_SUCCEEDED;
             }
 
@@ -93,6 +102,24 @@ public class ChannelConfirmationService {
         log.info("Channel confirmation source={} channel={} ref={} reported={}/{} -> {}", c.source(), c.channel(),
                 c.merchantReference(), c.status(), c.amount(), result);
         return result;
+    }
+
+    private void supersedePendingUnlessManual(TopupOrder order, ChannelConfirmation c) {
+        if ("MANUAL_RESOLUTION".equals(c.source())) {
+            return;
+        }
+        Instant completed = c.channelCompletedAt();
+        EvidenceSnapshot snap = new EvidenceSnapshot(
+                order.channel(),
+                order.merchantReference(),
+                order.currency(),
+                order.amount(),
+                c.status().name(),
+                c.channelTxnId(),
+                completed,
+                completed == null ? null : completed.toString(),
+                completed);
+        manualResolutions.supersedeByChannel(order.topupId(), snap);
     }
 
     private void recordConflict(TopupOrder order, ChannelConfirmation c, String reason) {

@@ -17,9 +17,9 @@ not production SLA guarantees**.
 > **Public snapshot scope**: The historical development commit SHAs, external heavy benchmark
 > harnesses, and raw result archives referenced below were recorded during private development and
 > are **not** distributed with this single-commit public snapshot. Regular CI in this repository
-> validates correctness only (**91** checks: 53 milestone drills with 28 global audit checks each,
-> plus 38 targeted regressions across reconciliation batching, outbox Phases 1, 2A, 2B, and 2C,
-> consumer DB-fault fail-closed recovery, and deadlock barrier regressions)
+> validates correctness only (**103** checks: 53 milestone drills with 28 global audit checks each,
+> plus 50 targeted regressions across reconciliation batching, outbox Phases 1, 2A, 2B, and 2C,
+> consumer DB-fault fail-closed recovery, deadlock barrier regressions, and manual-resolution)
 > and does **not** assert speedup ratios.
 
 ---
