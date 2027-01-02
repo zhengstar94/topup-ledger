@@ -27,6 +27,11 @@ public abstract class M5Base extends M4Base {
         Map<String, String> headers = new LinkedHashMap<>();
         if (operator != null) {
             headers.put("X-Operator-Id", operator);
+            if (io.topupledger.drills.support.DrillConfig.OPS_TOKENS.containsKey(operator)) {
+                headers.put("Authorization", io.topupledger.drills.support.DrillConfig.opsBearer(operator));
+            } else {
+                headers.put("Authorization", io.topupledger.drills.support.DrillConfig.opsBearer(OP_A));
+            }
         }
         return env.api.http().send("POST", CASES + "/" + caseId + "/" + action, headers, body);
     }

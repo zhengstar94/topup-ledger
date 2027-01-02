@@ -780,6 +780,7 @@ class ManualResolutionRegressionTests {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("X-Client-Id", CLIENT);
         headers.put("X-Operator-Id", operator);
+        headers.put("Authorization", DrillConfig.opsBearer(operator));
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("targetStatus", targetStatus);
         body.put("evidenceRef", evidenceRef);
@@ -791,6 +792,7 @@ class ManualResolutionRegressionTests {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("X-Client-Id", CLIENT);
         headers.put("X-Operator-Id", operator);
+        headers.put("Authorization", DrillConfig.opsBearer(operator));
         return env.api.http().send("POST",
                 OPS + "/" + topupId + "/manual-resolutions/" + proposalId + "/approve",
                 headers, Map.of("expectedVersion", expectedVersion));
@@ -800,6 +802,7 @@ class ManualResolutionRegressionTests {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("X-Client-Id", CLIENT);
         headers.put("X-Operator-Id", operator);
+        headers.put("Authorization", DrillConfig.opsBearer(operator));
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("expectedVersion", expectedVersion);
         body.put("reason", reason);

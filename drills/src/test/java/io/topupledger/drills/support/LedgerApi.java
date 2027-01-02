@@ -75,6 +75,10 @@ public class LedgerApi {
     }
 
     public Resp post(String clientId, String key, String path, Object body) {
-        return http.send("POST", path, headers(clientId, key), body);
+        Map<String, String> h = headers(clientId, key);
+        if (path != null && path.startsWith("/api/ops/")) {
+            h.put("Authorization", DrillConfig.opsBearer("operator-a"));
+        }
+        return http.send("POST", path, h, body);
     }
 }

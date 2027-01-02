@@ -70,7 +70,9 @@ public class DrillEnv implements AutoCloseable {
                 .properties(props)
                 .initializers(ctx -> ctx.getBeanFactory().registerSingleton("drillClock", (Clock) clock))
                 .run("--spring.config.name=" + ChannelSimApplication.CONFIG_NAME, "--server.port=" + simPort,
-                        "--sim.drop-hold=900ms");
+                        "--sim.drop-hold=900ms",
+                        "--sim.callback-signature.enabled=" + DrillConfig.CALLBACK_SIGNATURE_ENABLED,
+                        "--sim.callback-signature.secret=" + DrillConfig.CALLBACK_HMAC_SECRET);
     }
 
     private void startApp() {
@@ -86,6 +88,11 @@ public class DrillEnv implements AutoCloseable {
         props.put("ledger.channel.base-url", "http://127.0.0.1:" + simPort);
         props.put("ledger.channel.read-timeout", "400ms");
         props.put("ledger.callback-url", "http://127.0.0.1:" + appPort + "/api/channel-callbacks/topups");
+        props.put("ledger.callback-signature.enabled", DrillConfig.CALLBACK_SIGNATURE_ENABLED);
+        props.put("ledger.callback-signature.secret", DrillConfig.CALLBACK_HMAC_SECRET);
+        props.put("ledger.callback-signature.max-skew", DrillConfig.CALLBACK_SIGNATURE_MAX_SKEW);
+        props.put("ledger.ops-auth.enabled", DrillConfig.OPS_AUTH_ENABLED);
+        DrillConfig.OPS_TOKENS.forEach((op, tok) -> props.put("ledger.ops-auth.tokens[" + op + "]", tok));
         // Kafka is off unless the drill class asks for it; M3 drills get their own topic and group.
         props.put("ledger.kafka.enabled", false);
         props.put("spring.kafka.bootstrap-servers", DrillConfig.KAFKA_BOOTSTRAP);

@@ -1,15 +1,16 @@
 package io.topupledger.topup;
 
+import io.topupledger.common.OpsAuthInterceptor;
 import io.topupledger.topup.ManualResolutionService.ProposalView;
 import io.topupledger.topup.ManualResolutionService.ResolutionsResponse;
 import io.topupledger.topup.ManualResolutionService.TodoItem;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -17,7 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Operator API for Maker-Checker manual resolution of top-ups flagged needs_manual_handling.
- * {@code X-Operator-Id} is only a demo separation-of-duties marker, not authentication or IAM.
+ * Write endpoints bind operator identity from the authenticated Bearer token (never trusting a
+ * mismatched {@code X-Operator-Id} header).
  */
 @RestController
 @RequestMapping("/api/ops/topups")
@@ -51,26 +53,29 @@ public class ManualResolutionController {
 
     @PostMapping("/{topupId}/manual-resolutions")
     @ResponseStatus(HttpStatus.CREATED)
-    public ProposalView propose(@RequestHeader(ManualResolutionService.OPERATOR_HEADER) String operatorId,
+    public ProposalView propose(HttpServletRequest httpRequest,
                                 @PathVariable long topupId,
                                 @RequestBody ProposeRequest request) {
+        String operatorId = OpsAuthInterceptor.requireOperator(httpRequest);
         return service.propose(topupId, operatorId, request.targetStatus(), request.evidenceRef(),
                 request.reason());
     }
 
     @PostMapping("/{topupId}/manual-resolutions/{id}/approve")
-    public ProposalView approve(@RequestHeader(ManualResolutionService.OPERATOR_HEADER) String operatorId,
+    public ProposalView approve(HttpServletRequest httpRequest,
                                 @PathVariable long topupId,
                                 @PathVariable long id,
                                 @RequestBody VersionRequest request) {
+        String operatorId = OpsAuthInterceptor.requireOperator(httpRequest);
         return service.approve(topupId, id, operatorId, request.expectedVersion());
     }
 
     @PostMapping("/{topupId}/manual-resolutions/{id}/reject")
-    public ProposalView reject(@RequestHeader(ManualResolutionService.OPERATOR_HEADER) String operatorId,
+    public ProposalView reject(HttpServletRequest httpRequest,
                                @PathVariable long topupId,
                                @PathVariable long id,
                                @RequestBody RejectRequest request) {
+        String operatorId = OpsAuthInterceptor.requireOperator(httpRequest);
         return service.reject(topupId, id, operatorId, request.expectedVersion(), request.reason());
     }
 }

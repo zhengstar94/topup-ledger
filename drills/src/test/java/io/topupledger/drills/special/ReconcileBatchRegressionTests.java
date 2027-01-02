@@ -606,6 +606,7 @@ class ReconcileBatchRegressionTests {
                        String expectedStatus) {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("X-Operator-Id", operator);
+        headers.put("Authorization", io.topupledger.drills.support.DrillConfig.opsBearer(operator));
         Resp r = env.api.http().send("POST", CASES + "/" + caseId + "/" + action, headers, body);
         assertThat(r.status()).as("%s %s", action, r.raw()).isEqualTo(200);
         assertThat(r.body().get("caseStatus").asText()).isEqualTo(expectedStatus);

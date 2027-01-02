@@ -500,8 +500,8 @@ class M5CaseWorkflowDrills extends M5Base {
         refused(approve(OP_B, caseId, 1), 409, "INVALID_CASE_TRANSITION");
         refused(reject(OP_B, caseId, 1, "r"), 409, "INVALID_CASE_TRANSITION");
         refused(reopen(OP_B, caseId, 1, "r"), 409, "INVALID_CASE_TRANSITION");
-        refused(claim(null, caseId, 1), 400, "MISSING_HEADER");
-        refused(claim("bad operator!", caseId, 1), 400, "INVALID_OPERATOR_ID");
+        refused(claim(null, caseId, 1), 401, "OPS_AUTH_REQUIRED");
+        refused(claim("bad operator!", caseId, 1), 403, "OPERATOR_IDENTITY_MISMATCH");
         refused(claim(OP_A, 999_999_999L, 1), 404, "CASE_NOT_FOUND");
         assertThat(actions(caseId)).containsExactly("OPENED");
 
@@ -537,12 +537,14 @@ class M5CaseWorkflowDrills extends M5Base {
         report.step("The M4 tracking marker is not a way around the checker: frozen once the case is handled, "
                 + "and on an unclaimed difference it never changes case_status");
         long judgmentId = ((Number) judgmentRow(batch, ref).get("id")).longValue();
+        Map<String, String> trackingHeaders = Map.of("X-Client-Id", CLIENT,
+                "Authorization", io.topupledger.drills.support.DrillConfig.opsBearer(OP_A));
         Resp frozen = env.api.http().send("PUT", OPS + "/judgments/" + judgmentId + "/tracking",
-                Map.of("X-Client-Id", CLIENT), Map.of("status", "CLOSED", "note", "try to close around the workflow"));
+                trackingHeaders, Map.of("status", "CLOSED", "note", "try to close around the workflow"));
         refused(frozen, 409, "CASE_IN_MANUAL_HANDLING");
         long markerJudgment = ((Number) judgmentRow(batch, marker).get("id")).longValue();
         Resp marked = env.api.http().send("PUT", OPS + "/judgments/" + markerJudgment + "/tracking",
-                Map.of("X-Client-Id", CLIENT), Map.of("status", "CLOSED", "note", "raised with the channel"));
+                trackingHeaders, Map.of("status", "CLOSED", "note", "raised with the channel"));
         assertThat(marked.status()).isEqualTo(200);
         assertThat(judgmentRow(batch, marker)).containsEntry("tracking_status", "CLOSED");
         assertThat(caseRow(caseId(batch, marker))).containsEntry("case_status", "OPEN").containsEntry("version", 1L);

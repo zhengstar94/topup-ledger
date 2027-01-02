@@ -288,6 +288,10 @@ class OutboxPhase1Tests {
         return new LedgerProperties(
                 "USD",
                 "http://127.0.0.1/callback",
+                new LedgerProperties.CallbackSignature(
+                        true, "local-demo-callback-hmac-secret-do-not-use-in-prod", Duration.ofSeconds(300)),
+                new LedgerProperties.OpsAuth(
+                        true, java.util.Map.of("operator-a", "local-demo-ops-token-operator-a-0001")),
                 new LedgerProperties.Channel("http://127.0.0.1:8090", Duration.ofMillis(100), Duration.ofMillis(400)),
                 new LedgerProperties.Idempotency(Duration.ofSeconds(30)),
                 new LedgerProperties.Topup(3, new LedgerProperties.Topup.Inquiry(

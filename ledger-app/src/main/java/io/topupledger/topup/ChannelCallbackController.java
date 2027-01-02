@@ -1,6 +1,9 @@
 package io.topupledger.topup;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.topupledger.common.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.Map;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,15 +20,39 @@ public class ChannelCallbackController {
                                 String channelTxnId, Instant completedAt) {}
 
     private final ChannelConfirmationService confirmations;
+    private final CallbackSignatureVerifier signatureVerifier;
+    private final ObjectMapper mapper;
 
-    public ChannelCallbackController(ChannelConfirmationService confirmations) {
+    public ChannelCallbackController(ChannelConfirmationService confirmations,
+                                     CallbackSignatureVerifier signatureVerifier,
+                                     ObjectMapper mapper) {
         this.confirmations = confirmations;
+        this.signatureVerifier = signatureVerifier;
+        this.mapper = mapper;
     }
 
     @PostMapping("/topups")
-    public Map<String, String> topup(@RequestBody TopupCallback callback) {
-        if (callback.channel() == null || callback.merchantReference() == null || callback.amount() == null
-                || callback.completedAt() == null) {
+    public Map<String, String> topup(HttpServletRequest request,
+                                     @RequestBody(required = false) byte[] rawBody) {
+        byte[] bodyBytes = rawBody == null ? new byte[0] : rawBody;
+        signatureVerifier.verify(
+                request.getMethod(),
+                request.getRequestURI(),
+                request.getHeader(CallbackSignatureVerifier.HEADER_TIMESTAMP),
+                request.getHeader(CallbackSignatureVerifier.HEADER_SIGNATURE),
+                bodyBytes);
+
+        if (bodyBytes.length == 0) {
+            throw ApiException.badRequest("INVALID_REQUEST", "Malformed request");
+        }
+        final TopupCallback callback;
+        try {
+            callback = mapper.readValue(bodyBytes, TopupCallback.class);
+        } catch (IOException e) {
+            throw ApiException.badRequest("INVALID_REQUEST", "Malformed request");
+        }
+        if (callback == null || callback.channel() == null || callback.merchantReference() == null
+                || callback.amount() == null || callback.completedAt() == null) {
             throw ApiException.badRequest("INVALID_CALLBACK",
                     "channel, merchantReference, status, amount and completedAt are required");
         }

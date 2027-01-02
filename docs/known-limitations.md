@@ -7,17 +7,28 @@ shortcuts; do not deploy this repository as-is to production.
 ## 1. Security and deployment boundaries
 
 - **Not production-ready**: fictional channel and synthetic data only; no real payment integration.
-- **No production authentication or authorization**:
+- **No production IAM / RBAC / OAuth2**:
   - `X-Client-Id` separates demo callers (idempotency keys and wallets); it is not authentication or
     authorization.
-  - Operator endpoints (`/api/ops/...`) and the read-only console (`/console.html`) have no login or
-    access control. Anyone who can reach port 8080 can call them (Compose binds the port to
-    `127.0.0.1`).
-  - `X-Operator-Id` on case endpoints only distinguishes demo header values to demonstrate
-    maker-checker separation ("two different people" means two different header values, not verified
-    identities). The case workflow is not a production operations system.
-- **Unverified channel callbacks**: channel callbacks (`/api/channel-callbacks/topups`) are for the
-  simulated flow only and do not verify channel identity or request signatures.
+  - All `/api/ops/**` write endpoints (`POST`/`PUT`/`PATCH`/`DELETE`) enforce fail-closed static
+    Bearer token authentication (`ledger.ops-auth.tokens`, constant-time comparison) and bind
+    server-derived operator identity into Maker-Checker workflows (rejecting mismatched
+    `X-Operator-Id` headers with `403 OPERATOR_IDENTITY_MISMATCH`). However, this is a minimal
+    static-token demonstration of identity binding and anti-spoofing four-eyes control—not
+    production IAM, RBAC, token expiration/rotation, or KMS integration.
+  - Read-only `GET /api/ops/**` endpoints (metrics, trace, reconciliation/case/manual-handling
+    queries) and the read-only console (`/console.html`) intentionally remain accessible without
+    login for local inspection (Compose binds port 8080 to `127.0.0.1`).
+- **Channel callback verification boundaries**: `/api/channel-callbacks/topups` now enforces
+  fail-closed HMAC-SHA256 verification (`X-Channel-Signature: v1=<64-hex>`) over exact raw UTF-8
+  request bytes (`v1\n<METHOD>\n<PATH>\n<X-Channel-Timestamp>\n<raw-utf8-body>`) and an independent
+  UTC transport wall-clock window (`X-Channel-Timestamp`, default `±300s`), rejecting startup if
+  the secret is missing/under 16 bytes or `maxSkew <= 0`. Remaining limits:
+  - In-window duplicate callbacks are absorbed by existing business idempotency
+    (`ChannelConfirmationService` `DUPLICATE_NOOP`, terminal immutability, and
+    `ledger_transaction UNIQUE(type, business_id)`) rather than a per-request nonce store.
+  - The shared HMAC secret is configured via environment variable (`LEDGER_CALLBACK_HMAC_SECRET`)
+    with a demo-only local default; there is no KMS integration or multi-key secret rotation.
 - **Unrestricted simulator callback URL**: the simulated channel sends callbacks to the
   caller-provided `callbackUrl` without an allowlist. Run it only in a trusted, isolated local
   environment; Compose's loopback binding limits inbound exposure, not outbound requests.
